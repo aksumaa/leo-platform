@@ -1,0 +1,936 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { ApiError, apiBlob, apiFetch, clearTokens, getAccessToken, getRefreshToken, setTokens } from "@/lib/client";
+import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
+import type {
+  Book,
+  Chapter,
+  Collection,
+  DocumentItem,
+  LearningGoal,
+  Library,
+  Locale,
+  Note,
+  NoteType,
+  SessionUser,
+  Theme,
+  VocabItem,
+  Workspace,
+} from "@/lib/types";
+import { getDictionary } from "@/locales";
+
+interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  user: ApiUser;
+}
+
+interface ApiUser {
+  id: string;
+  email: string;
+  full_name: string;
+  avatar: string | null;
+  preferred_language: string;
+  theme: string;
+  onboarding_complete: boolean;
+  onboarding_step?: number;
+  onboarding_preferences?: Record<string, unknown>;
+}
+
+interface ApiLibrary {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  kind: Library["kind"];
+  is_favorite: boolean;
+  visibility?: string;
+  created_at: string;
+  updated_at: string;
+  last_opened_at: string;
+}
+
+interface ApiThought {
+  id: string;
+  user_id: string;
+  library_id: string | null;
+  collection_id: string | null;
+  document_id: string | null;
+  title: string;
+  content: string;
+  content_type: string;
+  is_favorite: boolean;
+  url: string | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+interface ApiVocab {
+  id: string;
+  user_id: string;
+  word: string;
+  translation: string;
+  example: string;
+  topic: string;
+  difficulty: VocabItem["difficulty"];
+  next_review_at: string;
+  created_at: string;
+}
+
+interface ApiLearning {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string;
+  progress: number;
+  created_at: string;
+}
+
+interface ApiDocument {
+  id: string;
+  library_id: string | null;
+  collection_id: string | null;
+  title: string;
+  original_filename: string;
+  file_type: string;
+  file_size: number;
+  file_url: string;
+  extracted_text: string | null;
+  created_at: string;
+}
+
+interface ApiBook {
+  id: string;
+  title: string;
+  description: string;
+  cover_url: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  chapters: Array<{
+    id: string;
+    book_id: string;
+    title: string;
+    content: string;
+    position: number;
+    updated_at: string;
+  }>;
+  materials: Array<{
+    id: string;
+    book_id: string;
+    thought_id: string | null;
+    document_id: string | null;
+  }>;
+}
+
+interface AppContextValue {
+  ready: boolean;
+  workspace: Workspace;
+  user: SessionUser | null;
+  locale: Locale;
+  theme: Theme;
+  t: ReturnType<typeof getDictionary>;
+  libraries: Library[];
+  notes: Note[];
+  vocab: VocabItem[];
+  goals: LearningGoal[];
+  books: Book[];
+  documents: DocumentItem[];
+  collections: Collection[];
+  dashboard: DashboardPrefs;
+  error: string | null;
+  setTheme: (theme: Theme) => void;
+  setLocale: (locale: Locale) => void;
+  signup: (name: string, email: string, password: string) => Promise<string | null>;
+  login: (email: string, password: string, remember?: boolean) => Promise<string | null>;
+  logout: () => Promise<void>;
+  updateProfile: (patch: { name?: string; avatar?: string | null }) => Promise<void>;
+  saveOnboarding: (patch: {
+    step?: number;
+    preferences?: Record<string, unknown>;
+    language?: Locale;
+    theme?: Theme;
+  }) => Promise<void>;
+  completeOnboarding: (input: {
+    libraries: string[];
+    preferences: Record<string, unknown>;
+    language: Locale;
+    theme: Theme;
+  }) => Promise<void>;
+  updateDashboard: (patch: { visibleWidgets?: DashboardWidget[]; density?: "comfortable" | "compact" }) => Promise<void>;
+  rememberView: (item: { href: string; title: string; kind: string }) => Promise<void>;
+  createLibrary: (input: { title: string; description: string; color: string; icon?: string; visibility?: string }) => Promise<Library>;
+  updateLibrary: (id: string, patch: Partial<Library>) => Promise<void>;
+  deleteLibrary: (id: string) => Promise<void>;
+  openLibrary: (id: string) => Promise<void>;
+  createNote: (input: Partial<Note> & { libraryId?: string; content: string; type?: NoteType; file?: File }) => Promise<Note>;
+  updateNote: (id: string, patch: Partial<Note> & { file?: File }) => Promise<void>;
+  deleteNote: (id: string) => Promise<void>;
+  addVocab: (input: { word: string; translation: string; example: string; topic: string }) => Promise<void>;
+  reviewVocab: (id: string) => Promise<void>;
+  toggleGoal: (id: string) => Promise<void>;
+  createGoal: (title: string) => Promise<void>;
+  createBook: (input: { title: string; description: string }) => Promise<Book>;
+  updateBook: (id: string, patch: { title?: string; description?: string }) => Promise<void>;
+  deleteBook: (id: string) => Promise<void>;
+  createChapter: (bookId: string, title: string) => Promise<Chapter>;
+  saveChapter: (bookId: string, chapterId: string, patch: { title?: string; content?: string }) => Promise<void>;
+  deleteChapter: (bookId: string, chapterId: string) => Promise<void>;
+  reorderChapters: (bookId: string, chapterIds: string[]) => Promise<void>;
+  attachThought: (bookId: string, thoughtId: string) => Promise<void>;
+  attachDocument: (bookId: string, documentId: string) => Promise<void>;
+  createCollection: (libraryId: string, name: string) => Promise<void>;
+  moveNote: (noteId: string, libraryId: string, collectionId?: string) => Promise<void>;
+  uploadDocument: (file: File, libraryId?: string) => Promise<DocumentItem>;
+  loadCollections: (libraryId: string) => Promise<void>;
+  fileUrl: (documentId: string) => Promise<string>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+const PREF_KEY = "leo.preferences";
+
+function mapLibrary(item: ApiLibrary): Library {
+  return {
+    id: item.id,
+    ownerId: item.user_id,
+    title: item.name,
+    description: item.description,
+    icon: item.icon,
+    color: item.color,
+    kind: item.kind,
+    favorite: item.is_favorite,
+    visibility: item.visibility ?? "private",
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+    lastOpenedAt: item.last_opened_at,
+  };
+}
+
+function mapNote(item: ApiThought): Note {
+  return {
+    id: item.id,
+    ownerId: item.user_id,
+    libraryId: item.library_id ?? "",
+    collectionId: item.collection_id ?? undefined,
+    documentId: item.document_id ?? undefined,
+    title: item.title,
+    content: item.content,
+    type: (item.content_type as NoteType) || "note",
+    tags: item.tags,
+    url: item.url ?? undefined,
+    favorite: item.is_favorite,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+  };
+}
+
+function mapBook(item: ApiBook): Book {
+  return {
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    coverUrl: item.cover_url,
+    status: item.status,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+    chapters: item.chapters.map((chapter) => ({
+      id: chapter.id,
+      bookId: chapter.book_id,
+      title: chapter.title,
+      content: chapter.content,
+      position: chapter.position,
+      updatedAt: chapter.updated_at,
+    })),
+    materials: item.materials.map((material) => ({
+      id: material.id,
+      bookId: material.book_id,
+      thoughtId: material.thought_id,
+      documentId: material.document_id,
+    })),
+  };
+}
+
+function mapDocument(item: ApiDocument): DocumentItem {
+  return {
+    id: item.id,
+    libraryId: item.library_id,
+    collectionId: item.collection_id,
+    title: item.title,
+    fileName: item.original_filename,
+    fileType: item.file_type,
+    fileSize: item.file_size,
+    fileUrl: item.file_url,
+    extractedText: item.extracted_text,
+    createdAt: item.created_at,
+  };
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [locale, setLocaleState] = useState<Locale>("en");
+  const [theme, setThemeState] = useState<Theme>("light");
+  const [libraries, setLibraries] = useState<Library[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [vocab, setVocab] = useState<VocabItem[]>([]);
+  const [goals, setGoals] = useState<LearningGoal[]>([]);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [dashboard, setDashboard] = useState<DashboardPrefs>({
+    layout_preferences: { density: "comfortable" },
+    visible_widgets: [...DASHBOARD_WIDGETS],
+    recent_views: [],
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  const applyUser = useCallback((next: ApiUser) => {
+    setUser({
+      id: next.id,
+      email: next.email,
+      name: next.full_name,
+      avatar: next.avatar,
+      onboardingComplete: next.onboarding_complete,
+      onboardingStep: next.onboarding_step ?? 1,
+      onboardingPreferences: next.onboarding_preferences ?? {},
+    });
+    if (next.preferred_language === "en" || next.preferred_language === "ru" || next.preferred_language === "uz") {
+      setLocaleState(next.preferred_language);
+    }
+    if (next.theme === "light" || next.theme === "dark") setThemeState(next.theme);
+  }, []);
+
+  const loadData = useCallback(async () => {
+    const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows] = await Promise.all([
+      apiFetch<ApiLibrary[]>("/api/libraries"),
+      apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100"),
+      apiFetch<ApiVocab[]>("/api/vocabulary"),
+      apiFetch<ApiLearning[]>("/api/learning-items"),
+      apiFetch<ApiBook[]>("/api/books"),
+      apiFetch<ApiDocument[]>("/api/documents"),
+    ]);
+    setLibraries(libraryRows.map(mapLibrary));
+    setNotes(thoughtPage.items.map(mapNote));
+    setVocab(
+      vocabRows.map((item) => ({
+        id: item.id,
+        ownerId: item.user_id,
+        word: item.word,
+        translation: item.translation,
+        example: item.example,
+        topic: item.topic,
+        difficulty: item.difficulty,
+        nextReviewAt: item.next_review_at,
+        createdAt: item.created_at,
+      })),
+    );
+    setGoals(
+      learningRows
+        .filter((item) => item.category === "goal")
+        .map((item) => ({
+          id: item.id,
+          ownerId: item.user_id,
+          title: item.title,
+          done: item.progress >= 100,
+          dueAt: item.created_at,
+        })),
+    );
+    setBooks(bookRows.map(mapBook));
+    setDocuments(documentRows.map(mapDocument));
+    try {
+      const prefs = await apiFetch<DashboardPrefs>("/api/dashboard");
+      setDashboard({
+        layout_preferences: prefs.layout_preferences ?? { density: "comfortable" },
+        visible_widgets: (prefs.visible_widgets?.length ? prefs.visible_widgets : [...DASHBOARD_WIDGETS]) as DashboardWidget[],
+        recent_views: prefs.recent_views ?? [],
+      });
+    } catch {
+      // Dashboard preferences are optional until the first save.
+    }
+  }, []);
+
+  useEffect(() => {
+    const raw = window.localStorage.getItem(PREF_KEY);
+    let cachedTheme: Theme | null = null;
+    let cachedLocale: Locale | null = null;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { theme?: Theme; locale?: Locale };
+        cachedTheme = parsed.theme ?? null;
+        cachedLocale = parsed.locale ?? null;
+      } catch {
+        // Ignore broken preference cache.
+      }
+    }
+    async function boot() {
+      if (cachedTheme) setThemeState(cachedTheme);
+      if (cachedLocale) setLocaleState(cachedLocale);
+      try {
+        if (!getAccessToken() && !getRefreshToken()) return;
+        const me = await apiFetch<ApiUser>("/api/auth/me");
+        applyUser(me);
+        await loadData();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          clearTokens();
+          setUser(null);
+        } else {
+          setError(err instanceof Error ? err.message : "Could not restore the session.");
+        }
+      } finally {
+        setReady(true);
+      }
+    }
+    void boot();
+  }, [applyUser, loadData]);
+
+  useEffect(() => {
+    if (!ready) return;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.lang = locale;
+    window.localStorage.setItem(PREF_KEY, JSON.stringify({ theme, locale }));
+  }, [theme, locale, ready]);
+
+  const t = getDictionary(locale);
+
+  const persistPrefs = async (nextTheme: Theme, nextLocale: Locale) => {
+    setThemeState(nextTheme);
+    setLocaleState(nextLocale);
+    if (user) {
+      try {
+        await apiFetch("/api/auth/me", {
+          method: "PATCH",
+          body: JSON.stringify({ theme: nextTheme, preferred_language: nextLocale }),
+        });
+      } catch {
+        // Preferences still apply locally if the profile update fails.
+      }
+    }
+  };
+
+  const value: AppContextValue = {
+    ready,
+    workspace: {
+      version: 1,
+      users: [],
+      sessionUserId: user?.id ?? null,
+      preferences: { theme, locale },
+      libraries,
+      notes,
+      vocab,
+      goals,
+      activity: notes.slice(0, 5).map((note) => ({
+        id: note.id,
+        ownerId: note.ownerId,
+        label: note.title,
+        createdAt: note.updatedAt,
+      })),
+    },
+    user,
+    locale,
+    theme,
+    t,
+    libraries,
+    notes,
+    vocab,
+    goals,
+    books,
+    documents,
+    collections,
+    dashboard,
+    error,
+    setTheme: (next) => void persistPrefs(next, locale),
+    setLocale: (next) => void persistPrefs(theme, next),
+    signup: async (name, email, password) => {
+      setError(null);
+      if (password.length < 8) return "passwordShort";
+      try {
+        const result = await apiFetch<TokenResponse>("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({ email, password, full_name: name.trim() || email.split("@")[0] }),
+        });
+        setTokens(result.access_token, result.refresh_token, true);
+        applyUser(result.user);
+        await loadData();
+        return null;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) return "exists";
+        setError(err instanceof Error ? err.message : "Could not create the account");
+        return "invalid";
+      }
+    },
+    login: async (email, password, remember = true) => {
+      setError(null);
+      try {
+        const result = await apiFetch<TokenResponse>("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password, remember }),
+        });
+        setTokens(result.access_token, result.refresh_token, remember);
+        applyUser(result.user);
+        await loadData();
+        return null;
+      } catch {
+        return "invalid";
+      }
+    },
+    logout: async () => {
+      const refresh = getRefreshToken();
+      try {
+        if (refresh) {
+          await apiFetch("/api/auth/logout", {
+            method: "POST",
+            body: JSON.stringify({ refresh_token: refresh }),
+          });
+        }
+      } catch {
+        // Clear the local session even if the revoke call fails.
+      }
+      clearTokens();
+      setUser(null);
+      setLibraries([]);
+      setNotes([]);
+      setVocab([]);
+      setGoals([]);
+      setBooks([]);
+      setDocuments([]);
+      setDashboard({
+        layout_preferences: { density: "comfortable" },
+        visible_widgets: [...DASHBOARD_WIDGETS],
+        recent_views: [],
+      });
+    },
+    updateProfile: async ({ name, avatar }) => {
+      const me = await apiFetch<ApiUser>("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...(name ? { full_name: name } : {}),
+          ...(avatar !== undefined ? { avatar } : {}),
+        }),
+      });
+      applyUser(me);
+    },
+    saveOnboarding: async ({ step, preferences, language, theme: nextTheme }) => {
+      const me = await apiFetch<ApiUser>("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...(step ? { onboarding_step: step } : {}),
+          ...(preferences ? { onboarding_preferences: preferences } : {}),
+          ...(language ? { preferred_language: language } : {}),
+          ...(nextTheme ? { theme: nextTheme } : {}),
+        }),
+      });
+      applyUser(me);
+    },
+    completeOnboarding: async ({ libraries: libraryNames, preferences, language, theme: nextTheme }) => {
+      const me = await apiFetch<ApiUser>("/api/auth/onboarding/complete", {
+        method: "POST",
+        body: JSON.stringify({
+          preferred_language: language,
+          theme: nextTheme,
+          onboarding_preferences: preferences,
+          libraries: libraryNames,
+        }),
+      });
+      applyUser(me);
+      const density = preferences?.density;
+      if (density === "compact" || density === "comfortable") {
+        const prefs = await apiFetch<DashboardPrefs>("/api/dashboard", {
+          method: "PATCH",
+          body: JSON.stringify({ layout_preferences: { density } }),
+        });
+        setDashboard({
+          layout_preferences: prefs.layout_preferences ?? {},
+          visible_widgets: (prefs.visible_widgets ?? [...DASHBOARD_WIDGETS]) as DashboardWidget[],
+          recent_views: prefs.recent_views ?? [],
+        });
+      }
+      await loadData();
+    },
+    updateDashboard: async ({ visibleWidgets, density }) => {
+      const prefs = await apiFetch<DashboardPrefs>("/api/dashboard", {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...(visibleWidgets ? { visible_widgets: visibleWidgets } : {}),
+          ...(density ? { layout_preferences: { ...dashboard.layout_preferences, density } } : {}),
+        }),
+      });
+      setDashboard({
+        layout_preferences: prefs.layout_preferences ?? {},
+        visible_widgets: (prefs.visible_widgets ?? [...DASHBOARD_WIDGETS]) as DashboardWidget[],
+        recent_views: prefs.recent_views ?? [],
+      });
+    },
+    rememberView: async ({ href, title, kind }) => {
+      try {
+        const prefs = await apiFetch<DashboardPrefs>("/api/dashboard/recent", {
+          method: "POST",
+          body: JSON.stringify({ href, title, kind }),
+        });
+        setDashboard((current) => ({ ...current, recent_views: prefs.recent_views ?? current.recent_views }));
+      } catch {
+        // Viewing still works if recent history cannot be saved.
+      }
+    },
+    createLibrary: async ({ title, description, color, icon, visibility }) => {
+      const created = await apiFetch<ApiLibrary>("/api/libraries", {
+        method: "POST",
+        body: JSON.stringify({ name: title, description, color, icon: icon || "library", visibility: visibility || "private" }),
+      });
+      const library = mapLibrary(created);
+      setLibraries((current) => [library, ...current]);
+      return library;
+    },
+    updateLibrary: async (id, patch) => {
+      const updated = await apiFetch<ApiLibrary>(`/api/libraries/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: patch.title,
+          description: patch.description,
+          color: patch.color,
+          icon: patch.icon,
+          visibility: patch.visibility,
+          is_favorite: patch.favorite,
+        }),
+      });
+      setLibraries((current) => current.map((item) => (item.id === id ? mapLibrary(updated) : item)));
+    },
+    deleteLibrary: async (id) => {
+      await apiFetch(`/api/libraries/${id}`, { method: "DELETE" });
+      setLibraries((current) => current.filter((item) => item.id !== id));
+      setNotes((current) => current.map((note) => (note.libraryId === id ? { ...note, libraryId: "" } : note)));
+    },
+    openLibrary: async (id) => {
+      const updated = await apiFetch<ApiLibrary>(`/api/libraries/${id}`);
+      setLibraries((current) => current.map((item) => (item.id === id ? mapLibrary(updated) : item)));
+    },
+    createNote: async (input) => {
+      let documentId = input.documentId;
+      if (input.file) {
+        const form = new FormData();
+        form.append("file", input.file);
+        form.append("title", input.title || input.file.name);
+        if (input.libraryId) form.append("library_id", input.libraryId);
+        const uploaded = await apiFetch<ApiDocument>("/api/documents", { method: "POST", body: form });
+        documentId = uploaded.id;
+        setDocuments((current) => [mapDocument(uploaded), ...current]);
+      }
+      const created = await apiFetch<ApiThought>("/api/thoughts", {
+        method: "POST",
+        body: JSON.stringify({
+          title: input.title,
+          content: input.content,
+          content_type: input.type ?? "note",
+          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox")?.id,
+          collection_id: input.collectionId,
+          document_id: documentId,
+          url: input.url,
+          tags: input.tags ?? [],
+        }),
+      });
+      const note = mapNote(created);
+      setNotes((current) => [note, ...current]);
+      return note;
+    },
+    updateNote: async (id, patch) => {
+      let documentId = patch.documentId;
+      if (patch.file) {
+        const form = new FormData();
+        form.append("file", patch.file);
+        form.append("title", patch.title || patch.file.name);
+        if (patch.libraryId) form.append("library_id", patch.libraryId);
+        const uploaded = await apiFetch<ApiDocument>("/api/documents", { method: "POST", body: form });
+        documentId = uploaded.id;
+        setDocuments((current) => [mapDocument(uploaded), ...current]);
+      }
+      const updated = await apiFetch<ApiThought>(`/api/thoughts/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: patch.title,
+          content: patch.content,
+          content_type: patch.type,
+          library_id: patch.libraryId,
+          collection_id: patch.collectionId,
+          document_id: documentId,
+          is_favorite: patch.favorite,
+          url: patch.url,
+          tags: patch.tags,
+        }),
+      });
+      setNotes((current) => current.map((item) => (item.id === id ? mapNote(updated) : item)));
+    },
+    deleteNote: async (id) => {
+      await apiFetch(`/api/thoughts/${id}`, { method: "DELETE" });
+      setNotes((current) => current.filter((item) => item.id !== id));
+    },
+    addVocab: async ({ word, translation, example, topic }) => {
+      const created = await apiFetch<ApiVocab>("/api/vocabulary", {
+        method: "POST",
+        body: JSON.stringify({ word, translation, example, topic }),
+      });
+      setVocab((current) => [
+        {
+          id: created.id,
+          ownerId: created.user_id,
+          word: created.word,
+          translation: created.translation,
+          example: created.example,
+          topic: created.topic,
+          difficulty: created.difficulty,
+          nextReviewAt: created.next_review_at,
+          createdAt: created.created_at,
+        },
+        ...current,
+      ]);
+    },
+    reviewVocab: async (id) => {
+      const updated = await apiFetch<ApiVocab>(`/api/vocabulary/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ difficulty: "review" }),
+      });
+      setVocab((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, difficulty: updated.difficulty, nextReviewAt: updated.next_review_at } : item,
+        ),
+      );
+    },
+    toggleGoal: async (id) => {
+      const goal = goals.find((item) => item.id === id);
+      if (!goal) return;
+      await apiFetch(`/api/learning-items/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ progress: goal.done ? 0 : 100 }),
+      });
+      setGoals((current) => current.map((item) => (item.id === id ? { ...item, done: !item.done } : item)));
+    },
+    createGoal: async (title) => {
+      const created = await apiFetch<ApiLearning>("/api/learning-items", {
+        method: "POST",
+        body: JSON.stringify({ title, category: "goal", progress: 0 }),
+      });
+      setGoals((current) => [
+        {
+          id: created.id,
+          ownerId: created.user_id,
+          title: created.title,
+          done: created.progress >= 100,
+          dueAt: created.created_at,
+        },
+        ...current,
+      ]);
+    },
+    createBook: async ({ title, description }) => {
+      const created = await apiFetch<ApiBook>("/api/books", {
+        method: "POST",
+        body: JSON.stringify({ title, description }),
+      });
+      const book = mapBook(created);
+      setBooks((current) => [book, ...current]);
+      return book;
+    },
+    updateBook: async (id, patch) => {
+      const updated = await apiFetch<ApiBook>(`/api/books/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(patch),
+      });
+      setBooks((current) => current.map((item) => (item.id === id ? mapBook(updated) : item)));
+    },
+    deleteBook: async (id) => {
+      await apiFetch(`/api/books/${id}`, { method: "DELETE" });
+      setBooks((current) => current.filter((item) => item.id !== id));
+    },
+    createChapter: async (bookId, title) => {
+      const created = await apiFetch<ApiBook["chapters"][number]>(`/api/books/${bookId}/chapters`, {
+        method: "POST",
+        body: JSON.stringify({ title, content: "" }),
+      });
+      const chapter = {
+        id: created.id,
+        bookId: created.book_id,
+        title: created.title,
+        content: created.content,
+        position: created.position,
+        updatedAt: created.updated_at,
+      };
+      setBooks((current) =>
+        current.map((book) => (book.id === bookId ? { ...book, chapters: [...book.chapters, chapter] } : book)),
+      );
+      return chapter;
+    },
+    saveChapter: async (bookId, chapterId, patch) => {
+      const updated = await apiFetch<ApiBook["chapters"][number]>(
+        `/api/books/${bookId}/chapters/${chapterId}/autosave`,
+        { method: "PUT", body: JSON.stringify(patch) },
+      );
+      setBooks((current) =>
+        current.map((book) =>
+          book.id === bookId
+            ? {
+                ...book,
+                chapters: book.chapters.map((chapter) =>
+                  chapter.id === chapterId
+                    ? { ...chapter, title: updated.title, content: updated.content, updatedAt: updated.updated_at }
+                    : chapter,
+                ),
+              }
+            : book,
+        ),
+      );
+    },
+    deleteChapter: async (bookId, chapterId) => {
+      await apiFetch(`/api/books/${bookId}/chapters/${chapterId}`, { method: "DELETE" });
+      setBooks((current) =>
+        current.map((book) =>
+          book.id === bookId ? { ...book, chapters: book.chapters.filter((chapter) => chapter.id !== chapterId) } : book,
+        ),
+      );
+    },
+    reorderChapters: async (bookId, chapterIds) => {
+      const updated = await apiFetch<ApiBook["chapters"]>(`/api/books/${bookId}/chapters/reorder`, {
+        method: "POST",
+        body: JSON.stringify({ chapter_ids: chapterIds }),
+      });
+      setBooks((current) =>
+        current.map((book) =>
+          book.id === bookId
+            ? {
+                ...book,
+                chapters: updated.map((chapter) => ({
+                  id: chapter.id,
+                  bookId: chapter.book_id,
+                  title: chapter.title,
+                  content: chapter.content,
+                  position: chapter.position,
+                  updatedAt: chapter.updated_at,
+                })),
+              }
+            : book,
+        ),
+      );
+    },
+    attachThought: async (bookId, thoughtId) => {
+      const material = await apiFetch<ApiBook["materials"][number]>(`/api/books/${bookId}/materials`, {
+        method: "POST",
+        body: JSON.stringify({ thought_id: thoughtId }),
+      });
+      setBooks((current) =>
+        current.map((book) =>
+          book.id === bookId
+            ? {
+                ...book,
+                materials: [
+                  ...book.materials,
+                  {
+                    id: material.id,
+                    bookId: material.book_id,
+                    thoughtId: material.thought_id,
+                    documentId: material.document_id,
+                  },
+                ],
+              }
+            : book,
+        ),
+      );
+    },
+    attachDocument: async (bookId, documentId) => {
+      const material = await apiFetch<ApiBook["materials"][number]>(`/api/books/${bookId}/materials`, {
+        method: "POST",
+        body: JSON.stringify({ document_id: documentId }),
+      });
+      setBooks((current) =>
+        current.map((book) =>
+          book.id === bookId
+            ? {
+                ...book,
+                materials: [
+                  ...book.materials,
+                  {
+                    id: material.id,
+                    bookId: material.book_id,
+                    thoughtId: material.thought_id,
+                    documentId: material.document_id,
+                  },
+                ],
+              }
+            : book,
+        ),
+      );
+    },
+    createCollection: async (libraryId, name) => {
+      const created = await apiFetch<{ id: string; library_id: string; name: string; description: string; created_at: string }>(
+        `/api/libraries/${libraryId}/collections`,
+        { method: "POST", body: JSON.stringify({ name }) },
+      );
+      setCollections((current) => [
+        ...current,
+        {
+          id: created.id,
+          libraryId: created.library_id,
+          name: created.name,
+          description: created.description,
+          createdAt: created.created_at,
+        },
+      ]);
+    },
+    moveNote: async (noteId, libraryId, collectionId) => {
+      await apiFetch("/api/materials/move", {
+        method: "POST",
+        body: JSON.stringify({
+          thought_ids: [noteId],
+          target_library_id: libraryId,
+          target_collection_id: collectionId ?? null,
+        }),
+      });
+      setNotes((current) =>
+        current.map((note) => (note.id === noteId ? { ...note, libraryId, collectionId } : note)),
+      );
+    },
+    uploadDocument: async (file, libraryId) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("title", file.name);
+      if (libraryId) form.append("library_id", libraryId);
+      const uploaded = await apiFetch<ApiDocument>("/api/documents", { method: "POST", body: form });
+      const document = mapDocument(uploaded);
+      setDocuments((current) => [document, ...current]);
+      return document;
+    },
+    loadCollections: async (libraryId) => {
+      const rows = await apiFetch<Array<{ id: string; library_id: string; name: string; description: string; created_at: string }>>(
+        `/api/libraries/${libraryId}/collections`,
+      );
+      setCollections(
+        rows.map((item) => ({
+          id: item.id,
+          libraryId: item.library_id,
+          name: item.name,
+          description: item.description,
+          createdAt: item.created_at,
+        })),
+      );
+    },
+    fileUrl: async (documentId) => {
+      const blob = await apiBlob(`/api/documents/${documentId}/file`);
+      return URL.createObjectURL(blob);
+    },
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const context = useContext(AppContext);
+  if (!context) throw new Error("useApp must be used within AppProvider");
+  return context;
+}

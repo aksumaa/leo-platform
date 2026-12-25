@@ -1,0 +1,37 @@
+# LEO backend
+
+FastAPI service for authentication, thoughts, libraries, documents, books, and learning data.
+
+## Setup
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+## Main endpoints
+
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `GET|POST /api/thoughts`, `GET|PUT|DELETE /api/thoughts/{id}`
+- `GET|POST /api/libraries`, `GET|PUT|DELETE /api/libraries/{id}`
+- `POST /api/materials/move`
+- `POST /api/documents`
+- `GET|POST /api/books` and chapter routes under `/api/books/{id}/chapters`
+- `POST /api/assistant/ask` retrieves the caller's materials and generates only when `AI_API_KEY` is set
+- `GET /api/search?q=&mode=hybrid`
+- `POST /api/books/{id}/outline` and `GET /api/books/{id}/export?format=pdf|docx`
+- `GET /api/graph` and `POST /api/transcriptions`
+
+## Tests
+
+```bash
+pytest
+```
+
+Tests use `TEST_DATABASE_URL`, defaulting to the local `leo_test` database.

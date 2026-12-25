@@ -1,0 +1,99 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { useApp } from "@/components/providers/app-provider";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field, Input, Textarea } from "@/components/ui/field";
+import { countLabel } from "@/lib/format";
+
+export default function LibrariesPage() {
+  const { t, locale, libraries, notes, createLibrary } = useApp();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [icon, setIcon] = useState("library");
+  const [visibility, setVisibility] = useState("private");
+
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    try {
+      await createLibrary({ title: title.trim(), description: description.trim(), color: "#6d28d9", icon, visibility });
+      setTitle("");
+      setDescription("");
+      setIcon("library");
+      setOpen(false);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.app.saveFailed);
+    }
+  }
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display text-4xl">{t.nav.libraries}</h1>
+        <Button onClick={() => setOpen((value) => !value)}>{t.app.newLibrary}</Button>
+      </div>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {open ? (
+        <form className="panel grid gap-4 p-5" onSubmit={(event) => void onSubmit(event)}>
+          <Field label={t.app.libraryName}>
+            <Input value={title} onChange={(event) => setTitle(event.target.value)} required />
+          </Field>
+          <Field label={t.app.libraryDescription}>
+            <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+          </Field>
+          <Field label={t.app.libraryIcon}>
+            <Input value={icon} onChange={(event) => setIcon(event.target.value)} />
+          </Field>
+          <Field label={t.app.privateLibrary}>
+            <select
+              value={visibility}
+              onChange={(event) => setVisibility(event.target.value)}
+              className="w-full rounded-2xl border border-line bg-surface px-4 py-3"
+            >
+              <option value="private">{t.app.privateLibrary}</option>
+              <option value="unlisted">{t.app.unlistedLibrary}</option>
+            </select>
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit">{t.app.create}</Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              {t.app.cancel}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+      {libraries.length === 0 ? (
+        <EmptyState
+          title={t.app.emptyLibraries}
+          body={t.app.emptyLibrariesBody}
+          action={<Button onClick={() => setOpen(true)}>{t.app.newLibrary}</Button>}
+        />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {libraries.map((library) => {
+            const count = notes.filter((note) => note.libraryId === library.id).length;
+            return (
+              <Link key={library.id} href={`/libraries/${library.id}`} className="panel p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-medium">{library.title}</h2>
+                  <span className="h-3 w-3 rounded-full" style={{ background: library.color }} />
+                </div>
+                <p className="mt-2 text-sm leading-6 text-muted">{library.description}</p>
+                <p className="mt-4 text-xs text-muted">
+                  {count} {countLabel(count, locale, "thoughts")}
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

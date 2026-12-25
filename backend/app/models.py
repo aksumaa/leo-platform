@@ -1,0 +1,403 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    full_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    avatar: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    preferred_language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    theme: Mapped[str] = mapped_column(String(16), default="light", nullable=False)
+    onboarding_complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    onboarding_step: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    onboarding_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    password_resets: Mapped[list["PasswordResetToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    knowledge_links: Mapped[list["KnowledgeLink"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    dashboard: Mapped["DashboardPreference | None"] = relationship(back_populates="user", cascade="all, delete-orphan", uselist=False)
+    auth_accounts: Mapped[list[UserAuthAccount]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    libraries: Mapped[list[Library]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    thoughts: Mapped[list[Thought]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    tags: Mapped[list[Tag]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    documents: Mapped[list[Document]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    books: Mapped[list[Book]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    learning_items: Mapped[list[LearningItem]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    vocabulary: Mapped[list[Vocabulary]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    conversations: Mapped[list[AIConversation]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (Index("ix_refresh_tokens_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="refresh_tokens")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (Index("ix_password_reset_tokens_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="password_resets")
+
+
+class UserAuthAccount(Base):
+    __tablename__ = "user_auth_accounts"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_user_id", name="uq_auth_provider_user"),
+        Index("ix_user_auth_accounts_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_user_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="auth_accounts")
+
+
+class DashboardPreference(Base):
+    __tablename__ = "dashboard_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    layout_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+    visible_widgets: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    recent_views: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped[User] = relationship(back_populates="dashboard")
+
+
+class Library(TimestampMixin, Base):
+    __tablename__ = "libraries"
+    __table_args__ = (Index("ix_libraries_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    icon: Mapped[str] = mapped_column(String(64), default="library", nullable=False)
+    color: Mapped[str] = mapped_column(String(32), default="#1e4d8c", nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), default="personal", nullable=False)
+    is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    visibility: Mapped[str] = mapped_column(String(16), default="private", nullable=False)
+    last_opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="libraries")
+    collections: Mapped[list[Collection]] = relationship(back_populates="library", cascade="all, delete-orphan")
+    thoughts: Mapped[list[Thought]] = relationship(back_populates="library")
+    documents: Mapped[list[Document]] = relationship(back_populates="library")
+
+
+class Collection(TimestampMixin, Base):
+    __tablename__ = "collections"
+    __table_args__ = (Index("ix_collections_library_id", "library_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+    library: Mapped[Library] = relationship(back_populates="collections")
+    thoughts: Mapped[list[Thought]] = relationship(back_populates="collection")
+    documents: Mapped[list[Document]] = relationship(back_populates="collection")
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_tags_user_name"),
+        Index("ix_tags_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="tags")
+    thoughts: Mapped[list[Thought]] = relationship(secondary="thought_tags", back_populates="tags")
+
+
+class ThoughtTag(Base):
+    __tablename__ = "thought_tags"
+
+    thought_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), primary_key=True)
+    tag_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Thought(TimestampMixin, Base):
+    __tablename__ = "thoughts"
+    __table_args__ = (
+        Index("ix_thoughts_user_updated", "user_id", "updated_at"),
+        Index("ix_thoughts_user_favorite", "user_id", "is_favorite"),
+        Index("ix_thoughts_library_id", "library_id"),
+        Index("ix_thoughts_collection_id", "collection_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    library_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("libraries.id", ondelete="SET NULL"), nullable=True)
+    collection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("collections.id", ondelete="SET NULL"), nullable=True)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    content_type: Mapped[str] = mapped_column(String(32), default="note", nullable=False)
+    is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
+    embedding_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="thoughts")
+    library: Mapped[Library | None] = relationship(back_populates="thoughts")
+    collection: Mapped[Collection | None] = relationship(back_populates="thoughts")
+    document: Mapped[Document | None] = relationship(back_populates="thoughts")
+    tags: Mapped[list[Tag]] = relationship(secondary="thought_tags", back_populates="thoughts")
+
+
+class Document(TimestampMixin, Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        Index("ix_documents_user_id", "user_id"),
+        Index("ix_documents_library_id", "library_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    library_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("libraries.id", ondelete="SET NULL"), nullable=True)
+    collection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("collections.id", ondelete="SET NULL"), nullable=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(300), nullable=False)
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    file_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="documents")
+    library: Mapped[Library | None] = relationship(back_populates="documents")
+    collection: Mapped[Collection | None] = relationship(back_populates="documents")
+    thoughts: Mapped[list[Thought]] = relationship(back_populates="document")
+
+
+class Book(TimestampMixin, Base):
+    __tablename__ = "books"
+    __table_args__ = (Index("ix_books_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    cover_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="books")
+    chapters: Mapped[list[Chapter]] = relationship(
+        back_populates="book",
+        cascade="all, delete-orphan",
+        order_by="Chapter.position",
+    )
+    materials: Mapped[list[BookMaterial]] = relationship(back_populates="book", cascade="all, delete-orphan")
+
+
+class Chapter(TimestampMixin, Base):
+    __tablename__ = "chapters"
+    __table_args__ = (
+        UniqueConstraint("book_id", "position", name="uq_chapters_book_position"),
+        Index("ix_chapters_book_id", "book_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    book_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), nullable=False)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("chapters.id", ondelete="SET NULL"), nullable=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    book: Mapped[Book] = relationship(back_populates="chapters")
+    versions: Mapped[list["ChapterVersion"]] = relationship(back_populates="chapter", cascade="all, delete-orphan")
+
+
+class BookMaterial(Base):
+    __tablename__ = "book_materials"
+    __table_args__ = (
+        CheckConstraint(
+            "(thought_id IS NOT NULL) OR (document_id IS NOT NULL)",
+            name="ck_book_materials_has_source",
+        ),
+        Index("ix_book_materials_book_id", "book_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    book_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"), nullable=False)
+    thought_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), nullable=True)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    book: Mapped[Book] = relationship(back_populates="materials")
+    thought: Mapped[Thought | None] = relationship()
+    document: Mapped[Document | None] = relationship()
+
+
+class LearningItem(TimestampMixin, Base):
+    __tablename__ = "learning_items"
+    __table_args__ = (Index("ix_learning_items_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    category: Mapped[str] = mapped_column(String(64), default="general", nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="learning_items")
+
+
+class Vocabulary(TimestampMixin, Base):
+    __tablename__ = "vocabulary"
+    __table_args__ = (Index("ix_vocabulary_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    word: Mapped[str] = mapped_column(String(200), nullable=False)
+    translation: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    definition: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    example: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
+    topic: Mapped[str] = mapped_column(String(80), default="general", nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(32), default="new", nullable=False)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="vocabulary")
+
+
+class AIConversation(Base):
+    __tablename__ = "ai_conversations"
+    __table_args__ = (Index("ix_ai_conversations_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), default="Conversation", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="conversations")
+    messages: Mapped[list[AIMessage]] = relationship(back_populates="conversation", cascade="all, delete-orphan")
+
+
+class AIMessage(Base):
+    __tablename__ = "ai_messages"
+    __table_args__ = (Index("ix_ai_messages_conversation_id", "conversation_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ai_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), default="message", nullable=False)
+    sources: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    conversation: Mapped[AIConversation] = relationship(back_populates="messages")
+
+
+class ChapterVersion(Base):
+    __tablename__ = "chapter_versions"
+    __table_args__ = (Index("ix_chapter_versions_chapter_id", "chapter_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    chapter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    chapter: Mapped[Chapter] = relationship(back_populates="versions")
+
+
+class KnowledgeLink(Base):
+    __tablename__ = "knowledge_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_type",
+            "source_id",
+            "target_type",
+            "target_id",
+            name="uq_knowledge_links_pair",
+        ),
+        Index("ix_knowledge_links_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    relation: Mapped[str] = mapped_column(String(80), default="related", nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="knowledge_links")

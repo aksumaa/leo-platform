@@ -1,0 +1,78 @@
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import boto3
+from fastapi import HTTPException, UploadFile, status
+
+from app.core.config import get_settings
+
+ALLOWED_TYPES = {
+    "application/pdf": ".pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "text/plain": ".txt",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/webm": ".webm",
+    "audio/mp4": ".m4a",
+    "audio/ogg": ".ogg",
+    "audio/x-wav": ".wav",
+}
+
+settings = get_settings()
+
+
+def _s3():
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint_url,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name=settings.s3_region,
+    )
+
+
+def validate_upload(file: UploadFile, size: int) -> str:
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_TYPES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
+    if size <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file")
+    if size > settings.max_upload_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File is too large")
+    return content_type
+
+
+def store_bytes(user_id: UUID, filename: str, data: bytes, content_type: str) -> str:
+    suffix = ALLOWED_TYPES[content_type]
+    key = f"{user_id}/{uuid4().hex}{suffix}"
+    if settings.storage_backend == "s3":
+        _s3().put_object(Bucket=settings.s3_bucket, Key=key, Body=data, ContentType=content_type)
+        return key
+    root = Path(settings.storage_dir)
+    path = root / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return key
+
+
+def read_bytes(storage_key: str) -> bytes:
+    if settings.storage_backend == "s3":
+        obj = _s3().get_object(Bucket=settings.s3_bucket, Key=storage_key)
+        return obj["Body"].read()
+    path = Path(settings.storage_dir) / storage_key
+    if not path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    return path.read_bytes()
+
+
+def delete_bytes(storage_key: str) -> None:
+    if settings.storage_backend == "s3":
+        _s3().delete_object(Bucket=settings.s3_bucket, Key=storage_key)
+        return
+    path = Path(settings.storage_dir) / storage_key
+    if path.exists():
+        path.unlink()
