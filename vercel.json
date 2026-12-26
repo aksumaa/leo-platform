@@ -12,13 +12,20 @@
       "framework": "fastapi",
       "entrypoint": "app.main:app",
       "functions": {
-        "**/*.py": {
+        "app/main.py": {
+          "includeFiles": "{alembic.ini,alembic/**}",
           "excludeFiles": "{tests/**,.venv/**,storage/**,**/.pytest_cache/**,**/__pycache__/**}"
         }
       }
     }
   },
   "rewrites": [
+    {
+      "source": "/api",
+      "destination": {
+        "service": "backend"
+      }
+    },
     {
       "source": "/api/(.*)",
       "destination": {
