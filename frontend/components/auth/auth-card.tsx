@@ -12,10 +12,6 @@ import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
 import { ApiError, apiFetch } from "@/lib/client";
 
-interface MeResponse {
-  onboarding_complete: boolean;
-}
-
 function passwordScore(password: string): number {
   let score = 0;
   if (password.length >= 8) score += 1;
@@ -26,7 +22,7 @@ function passwordScore(password: string): number {
 }
 
 export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
-  const { t, login, signup } = useApp();
+  const { t, login, signup, error: workspaceError } = useApp();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -86,14 +82,18 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
       }
     }
     setBusy(true);
-    const result = mode === "signup" ? await signup(name, email, password) : await login(email, password, remember);
-    setBusy(false);
-    if (result === "exists") setError(t.auth.exists);
-    else if (result === "passwordShort") setError(t.auth.passwordShort);
-    else if (result) setError(t.auth.invalid);
-    else {
-      const me = await apiFetch<MeResponse>("/api/auth/me");
-      router.push(me.onboarding_complete ? "/dashboard" : "/onboarding");
+    try {
+      const result = mode === "signup" ? await signup(name, email, password) : await login(email, password, remember);
+      if (result === "exists") setError(t.auth.exists);
+      else if (result === "passwordShort") setError(t.auth.passwordShort);
+      else if (result === "invalid") setError(t.auth.invalid);
+      else {
+        router.push(result.onboarding_complete ? "/dashboard" : "/onboarding");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.auth.invalid);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -178,6 +178,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
             </label>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           {forgotNotice ? <Notice>{forgotNotice}</Notice> : null}
           <Button type="submit" disabled={busy}>
             {busy ? t.app.saving : mode === "login" ? t.auth.login : mode === "signup" ? t.auth.signup : t.auth.reset}

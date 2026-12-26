@@ -152,8 +152,9 @@ interface AppContextValue {
   error: string | null;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
-  signup: (name: string, email: string, password: string) => Promise<string | null>;
-  login: (email: string, password: string, remember?: boolean) => Promise<string | null>;
+  signup: (name: string, email: string, password: string) => Promise<ApiUser | "exists" | "passwordShort" | "invalid">;
+  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid">;
+  reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null }) => Promise<void>;
   saveOnboarding: (patch: {
@@ -311,6 +312,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (next.theme === "light" || next.theme === "dark") setThemeState(next.theme);
   }, []);
 
+  const workspaceLoadMessage = useCallback(() => {
+    const dictionary = getDictionary(locale);
+    return dictionary.app.workspaceLoadFailed;
+  }, [locale]);
+
   const loadData = useCallback(async () => {
     const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows] = await Promise.all([
       apiFetch<ApiLibrary[]>("/api/libraries"),
@@ -360,6 +366,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const reloadWorkspace = useCallback(async () => {
+    if (!getAccessToken() && !getRefreshToken()) return;
+    setError(null);
+    try {
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : workspaceLoadMessage());
+      throw err;
+    }
+  }, [loadData, workspaceLoadMessage]);
+
+  const loadWorkspaceAfterAuth = useCallback(async () => {
+    try {
+      await loadData();
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : workspaceLoadMessage());
+    }
+  }, [loadData, workspaceLoadMessage]);
+
   useEffect(() => {
     const raw = window.localStorage.getItem(PREF_KEY);
     let cachedTheme: Theme | null = null;
@@ -386,14 +412,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           clearTokens();
           setUser(null);
         } else {
-          setError(err instanceof Error ? err.message : "Could not restore the session.");
+          setError(err instanceof Error ? err.message : workspaceLoadMessage());
         }
       } finally {
         setReady(true);
       }
     }
     void boot();
-  }, [applyUser, loadData]);
+  }, [applyUser, loadData, workspaceLoadMessage]);
 
   useEffect(() => {
     if (!ready) return;
@@ -450,6 +476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     collections,
     dashboard,
     error,
+    reloadWorkspace,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
     signup: async (name, email, password) => {
@@ -462,10 +489,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         setTokens(result.access_token, result.refresh_token, true);
         applyUser(result.user);
-        await loadData();
-        return null;
+        await loadWorkspaceAfterAuth();
+        return result.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) return "exists";
+        if (err instanceof ApiError && err.status === 401) return "invalid";
         setError(err instanceof Error ? err.message : "Could not create the account");
         return "invalid";
       }
@@ -479,9 +507,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         setTokens(result.access_token, result.refresh_token, remember);
         applyUser(result.user);
-        await loadData();
-        return null;
-      } catch {
+        await loadWorkspaceAfterAuth();
+        return result.user;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return "invalid";
+        setError(err instanceof Error ? err.message : "Could not sign in");
         return "invalid";
       }
     },

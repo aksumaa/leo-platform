@@ -44,7 +44,8 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote } = useApp();
+  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace } =
+    useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -360,7 +361,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {status ? <p className="mt-2 text-sm text-muted">{status}</p> : null}
         </header>
-        <main className="px-4 py-6 md:px-8">{children}</main>
+        <main className="px-4 py-6 md:px-8">
+          {error ? (
+            <div className="mb-4 grid gap-3">
+              <Notice>{error}</Notice>
+              <Button variant="secondary" onClick={() => void reloadWorkspace()}>
+                {t.app.retryLoad}
+              </Button>
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
 
       {captureOpen ? (
