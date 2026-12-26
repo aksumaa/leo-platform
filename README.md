@@ -65,7 +65,7 @@ Set these project environment variables before the first production deploy:
 
 Leave `NEXT_PUBLIC_API_URL` unset on Vercel. The production frontend calls same-origin `/api` routes. Redis is optional. AI, speech, SMTP, and Google OAuth stay optional and use the same backend variable names as `backend/.env.example`.
 
-On Vercel, startup runs Alembic migrations unless `RUN_MIGRATIONS=false`. Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
+On Vercel, the backend service runs `alembic upgrade head` during the deployment build step (see `vercel.json`), not when API instances start. A failed migration fails the deployment. Ensure `DATABASE_URL` is available to the **Build** step in project environment settings (not runtime-only). Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
 
 ## Tests
 

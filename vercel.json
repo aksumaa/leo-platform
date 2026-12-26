@@ -11,6 +11,7 @@
       "root": "backend/",
       "framework": "fastapi",
       "entrypoint": "app.main:app",
+      "buildCommand": "alembic upgrade head",
       "functions": {
         "app/main.py": {
           "includeFiles": "{alembic.ini,alembic/**}",
