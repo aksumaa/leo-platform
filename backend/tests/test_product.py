@@ -36,7 +36,12 @@ def test_assistant_retrieves_only_own_thought(client):
     assert all(source["title"] != "River memory" for source in other_sources)
 
 
-def test_search_outline_export_and_reset(client):
+def test_search_outline_export_and_reset(client, monkeypatch):
+    monkeypatch.setenv("EXPOSE_RESET_TOKEN_LOCALLY", "true")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+
     email, headers = _register(client)
     thought = client.post(
         "/api/thoughts",

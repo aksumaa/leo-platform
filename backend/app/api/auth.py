@@ -206,7 +206,7 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
         )
     )
     db.commit()
-    if settings.app_env == "development" and not settings.smtp_configured:
+    if get_settings().expose_reset_token_in_response:
         response["reset_token"] = raw
         response["reset_path"] = f"/reset-password?token={raw}"
     return response

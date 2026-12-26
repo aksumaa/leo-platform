@@ -100,4 +100,46 @@ def test_onboarding_and_dashboard_preferences(client):
 
     forgot = client.post("/api/auth/forgot-password", json={"email": "onboard@example.com"})
     assert forgot.status_code == 200
-    assert "reset_token" in forgot.json()
+    assert "reset_token" not in forgot.json()
+
+
+def test_forgot_password_reset_token_only_when_explicitly_enabled(client, monkeypatch):
+    monkeypatch.setenv("EXPOSE_RESET_TOKEN_LOCALLY", "true")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+
+    register = client.post(
+        "/api/auth/register",
+        json={"email": "reset@example.com", "password": "password123", "full_name": "Reset User"},
+    )
+    assert register.status_code == 201
+
+    forgot = client.post("/api/auth/forgot-password", json={"email": "reset@example.com"})
+    assert forgot.status_code == 200
+    body = forgot.json()
+    assert "reset_token" in body
+    assert body["reset_path"].startswith("/reset-password?token=")
+
+    get_settings.cache_clear()
+
+
+def test_forgot_password_never_exposes_token_on_vercel(client, monkeypatch):
+    monkeypatch.setenv("EXPOSE_RESET_TOKEN_LOCALLY", "true")
+    monkeypatch.setenv("VERCEL", "1")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+
+    register = client.post(
+        "/api/auth/register",
+        json={"email": "hosted@example.com", "password": "password123", "full_name": "Hosted User"},
+    )
+    assert register.status_code == 201
+
+    forgot = client.post("/api/auth/forgot-password", json={"email": "hosted@example.com"})
+    assert forgot.status_code == 200
+    assert "reset_token" not in forgot.json()
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    get_settings.cache_clear()
