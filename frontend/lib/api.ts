@@ -1,10 +1,12 @@
+import { API_URL } from "./client";
+
 export const apiConfig = {
-  baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000",
+  baseUrl: API_URL,
   version: "/api",
 };
 
 export function isRemoteApiConfigured(): boolean {
-  return apiConfig.baseUrl.length > 0;
+  return true;
 }
 
 export const integrationPoints = {

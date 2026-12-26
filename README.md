@@ -52,6 +52,21 @@ docker compose up --build
 
 Compose starts PostgreSQL with pgvector, Redis, MinIO, and the API.
 
+## Vercel
+
+The repository deploys as one Vercel Services project. `vercel.json` builds `frontend/` as Next.js and `backend/` as FastAPI, then rewrites `/api/*` to the backend and every other path to the frontend.
+
+Set these project environment variables before the first production deploy:
+
+- `DATABASE_URL`: PostgreSQL with the `vector` and `pgcrypto` extensions enabled
+- `JWT_SECRET`: a unique secret
+- `APP_ENV=production`
+- `STORAGE_BACKEND=s3` plus `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, and `S3_REGION` for durable uploads
+
+Leave `NEXT_PUBLIC_API_URL` unset on Vercel. The production frontend calls same-origin `/api` routes. Redis is optional. AI, speech, SMTP, and Google OAuth stay optional and use the same backend variable names as `backend/.env.example`.
+
+On Vercel, startup runs Alembic migrations unless `RUN_MIGRATIONS=false`. Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
+
 ## Tests
 
 ```bash

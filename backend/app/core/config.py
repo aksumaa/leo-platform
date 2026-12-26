@@ -1,6 +1,30 @@
+import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+UNSAFE_JWT_SECRETS = {"", "dev-only-change-me", "replace-with-a-long-random-secret"}
+LOCAL_PUBLIC_URL = "http://localhost:3000"
+LOCAL_STORAGE_DIRS = {"./storage", "storage"}
+
+
+def normalize_database_url(url: str) -> str:
+    value = (url or "").strip()
+    if value.startswith("postgres://"):
+        value = "postgresql://" + value[len("postgres://") :]
+    if value.startswith("postgresql+psycopg2://"):
+        value = "postgresql+psycopg://" + value[len("postgresql+psycopg2://") :]
+    elif value.startswith("postgresql://"):
+        value = "postgresql+psycopg://" + value[len("postgresql://") :]
+    return value
+
+
+def _https_origin(value: str) -> str:
+    host = value.strip().rstrip("/")
+    if host.startswith("http://") or host.startswith("https://"):
+        return host
+    return f"https://{host}"
 
 
 class Settings(BaseSettings):
@@ -56,9 +80,45 @@ class Settings(BaseSettings):
     app_public_url: str = "http://localhost:3000"
     pdf_font_path: str = ""
 
+    @model_validator(mode="after")
+    def apply_hosted_runtime(self) -> "Settings":
+        hosted_url = (
+            os.getenv("DATABASE_URL")
+            or os.getenv("POSTGRES_URL")
+            or os.getenv("POSTGRES_PRISMA_URL")
+            or os.getenv("POSTGRES_URL_NON_POOLING")
+        )
+        if not os.getenv("DATABASE_URL") and hosted_url:
+            self.database_url = hosted_url
+        self.database_url = normalize_database_url(self.database_url)
+        self.test_database_url = normalize_database_url(self.test_database_url)
+
+        vercel_host = os.getenv("VERCEL_PROJECT_PRODUCTION_URL") or os.getenv("VERCEL_URL")
+        if vercel_host and self.app_public_url == LOCAL_PUBLIC_URL:
+            self.app_public_url = _https_origin(vercel_host)
+
+        if os.getenv("VERCEL") and self.storage_backend == "local" and self.storage_dir in LOCAL_STORAGE_DIRS:
+            self.storage_dir = "/tmp/leo-storage"
+
+        if (os.getenv("VERCEL") or self.app_env == "production") and self.jwt_secret in UNSAFE_JWT_SECRETS:
+            raise ValueError("JWT_SECRET must be set to a unique production secret")
+        return self
+
     @property
     def cors_origin_list(self) -> list[str]:
-        return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+        origins = [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip()]
+        for candidate in (
+            self.app_public_url,
+            os.getenv("VERCEL_PROJECT_PRODUCTION_URL"),
+            os.getenv("VERCEL_URL"),
+            os.getenv("VERCEL_BRANCH_URL"),
+        ):
+            if not candidate:
+                continue
+            origin = _https_origin(candidate)
+            if origin not in origins:
+                origins.append(origin)
+        return origins
 
     @property
     def google_oauth_configured(self) -> bool:

@@ -1,4 +1,11 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+function resolveApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") return "";
+  return "http://localhost:8000";
+}
+
+export const API_URL = resolveApiUrl();
 
 const ACCESS_KEY = "leo.access";
 const REFRESH_KEY = "leo.refresh";

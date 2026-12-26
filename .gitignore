@@ -29,3 +29,6 @@ frontend/*.tsbuildinfo
 # Editor
 .idea/
 .vscode/
+
+# Vercel
+.vercel
