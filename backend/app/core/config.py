@@ -79,8 +79,6 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     app_public_url: str = "http://localhost:3000"
     pdf_font_path: str = ""
-    # When true, forgot-password may include reset_token in the JSON response for local dev only.
-    expose_reset_token_locally: bool = False
 
     @model_validator(mode="after")
     def apply_hosted_runtime(self) -> "Settings":
@@ -139,10 +137,10 @@ class Settings(BaseSettings):
         return bool(self.smtp_host and self.smtp_from)
 
     @property
-    def expose_reset_token_in_response(self) -> bool:
-        if os.getenv("VERCEL"):
+    def file_uploads_enabled(self) -> bool:
+        if os.getenv("VERCEL") and self.storage_backend != "s3":
             return False
-        return self.expose_reset_token_locally
+        return True
 
 
 @lru_cache

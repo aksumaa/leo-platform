@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 
 from app.deps import get_current_user
 from app.models import User
-from app.services.storage import validate_upload
+from app.services.storage import require_file_uploads, validate_upload
 from app.services.transcription import transcribe_audio
 
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
@@ -13,6 +13,7 @@ async def create_transcription(
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
 ) -> dict:
+    require_file_uploads()
     data = await file.read()
     content_type = validate_upload(file, len(data))
     if not content_type.startswith("audio/"):
