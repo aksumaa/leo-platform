@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api"
 
     database_url: str = "postgresql+psycopg://leo:leo@localhost:5432/leo"
+    database_url_unpooled: str = ""
     test_database_url: str = "postgresql+psycopg://leo:leo@localhost:5432/leo_test"
     redis_url: str = "redis://localhost:6379/0"
 
@@ -91,6 +92,9 @@ class Settings(BaseSettings):
         if not os.getenv("DATABASE_URL") and hosted_url:
             self.database_url = hosted_url
         self.database_url = normalize_database_url(self.database_url)
+        self.database_url_unpooled = normalize_database_url(
+            self.database_url_unpooled or os.getenv("POSTGRES_URL_NON_POOLING", "")
+        )
         self.test_database_url = normalize_database_url(self.test_database_url)
 
         vercel_host = os.getenv("VERCEL_PROJECT_PRODUCTION_URL") or os.getenv("VERCEL_URL")
@@ -135,6 +139,12 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def file_uploads_enabled(self) -> bool:
+        if os.getenv("VERCEL") and self.storage_backend != "s3":
+            return False
+        return True
 
 
 @lru_cache

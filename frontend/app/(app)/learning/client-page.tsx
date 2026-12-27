@@ -5,7 +5,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, isRequestTimeout } from "@/lib/client";
 
 interface BrowserSpeech {
   lang: string;
@@ -89,9 +89,14 @@ export default function LearningPage() {
       const blob = new Blob(chunksRef.current, { type: "audio/webm" });
       const form = new FormData();
       form.append("file", new File([blob], "speaking.webm", { type: "audio/webm" }));
-      void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form })
-        .then((result) => setSpeaking(result.transcript))
-        .catch(() => setNotice(t.app.transcribeUnavailable));
+      const transcribe = () => {
+        void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form, onRetry: transcribe })
+          .then((result) => setSpeaking(result.transcript))
+          .catch((err: unknown) => {
+            if (!isRequestTimeout(err)) setNotice(t.app.transcribeUnavailable);
+          });
+      };
+      transcribe();
     };
     const speechWindow = window as Window & {
       SpeechRecognition?: new () => BrowserSpeech;

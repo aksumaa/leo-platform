@@ -1,4 +1,3 @@
-import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,7 +13,7 @@ from app.core.security import (
     verify_password,
 )
 from app.deps import get_current_user
-from app.models import DashboardPreference, Library, PasswordResetToken, RefreshToken, User
+from app.models import DashboardPreference, Library, RefreshToken, User
 from app.schemas import (
     ForgotPasswordRequest,
     LoginRequest,
@@ -29,6 +28,8 @@ from app.schemas import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
+
+PASSWORD_RESET_UNAVAILABLE = "Password reset is not available yet."
 
 
 def user_out(user: User) -> UserOut:
@@ -191,46 +192,13 @@ def complete_onboarding(
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> dict:
-    # Always answer the same way so the endpoint cannot be used to discover accounts.
-    response = {"detail": "If that account exists, a reset link is ready."}
-    user = db.query(User).filter(User.email == payload.email.lower()).one_or_none()
-    if user is None or not user.password_hash:
-        return response
-    raw = secrets.token_urlsafe(32)
-    db.add(
-        PasswordResetToken(
-            user_id=user.id,
-            token_hash=hash_token(raw),
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
-        )
-    )
-    db.commit()
-    if settings.app_env == "development" and not settings.smtp_configured:
-        response["reset_token"] = raw
-        response["reset_path"] = f"/reset-password?token={raw}"
-    return response
+def forgot_password(_payload: ForgotPasswordRequest) -> dict:
+    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
 
 
 @router.post("/reset-password")
-def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)) -> dict:
-    token = (
-        db.query(PasswordResetToken)
-        .filter(PasswordResetToken.token_hash == hash_token(payload.token), PasswordResetToken.used_at.is_(None))
-        .one_or_none()
-    )
-    if token is None or token.expires_at < datetime.now(UTC):
-        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired")
-    user = db.get(User, token.user_id)
-    if user is None:
-        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired")
-    user.password_hash = hash_password(payload.password)
-    token.used_at = datetime.now(UTC)
-    db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).update(
-        {"revoked_at": datetime.now(UTC)}
-    )
-    db.commit()
-    return {"detail": "Password updated. Sign in with the new password."}
+def reset_password(_payload: ResetPasswordRequest) -> dict:
+    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
 
 
 @router.get("/google")

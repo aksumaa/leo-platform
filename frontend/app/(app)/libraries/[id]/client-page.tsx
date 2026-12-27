@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -25,6 +26,7 @@ export default function LibraryDetailPage() {
     loadCollections,
     moveNote,
     uploadDocument,
+    fileUploadsEnabled,
     rememberView,
   } = useApp();
   const library = libraries.find((item) => item.id === params.id);
@@ -142,20 +144,24 @@ export default function LibraryDetailPage() {
       <section className="panel grid gap-3 p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-medium">{t.app.documents}</h2>
-          <label className="cursor-pointer text-sm">
-            {t.app.attach}
-            <input
-              type="file"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                void uploadDocument(file, library.id)
-                  .then(() => setMessage(t.app.saved))
-                  .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
-              }}
-            />
-          </label>
+          {fileUploadsEnabled ? (
+            <label className="cursor-pointer text-sm">
+              {t.app.attach}
+              <input
+                type="file"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  void uploadDocument(file, library.id)
+                    .then(() => setMessage(t.app.saved))
+                    .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
+                }}
+              />
+            </label>
+          ) : (
+            <p className="text-sm text-muted">{t.app.uploadsComingSoon}</p>
+          )}
         </div>
         {libraryDocuments.length === 0 ? (
           <p className="text-sm text-muted">{t.app.emptyDocuments}</p>

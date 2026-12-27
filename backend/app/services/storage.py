@@ -22,10 +22,13 @@ ALLOWED_TYPES = {
     "audio/x-wav": ".wav",
 }
 
-settings = get_settings()
+FILE_UPLOADS_UNAVAILABLE = (
+    "File uploads are not available on this deployment. Set STORAGE_BACKEND=s3 with S3 credentials to enable uploads."
+)
 
 
 def _s3():
+    settings = get_settings()
     return boto3.client(
         "s3",
         endpoint_url=settings.s3_endpoint_url,
@@ -35,7 +38,13 @@ def _s3():
     )
 
 
+def require_file_uploads() -> None:
+    if not get_settings().file_uploads_enabled:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=FILE_UPLOADS_UNAVAILABLE)
+
+
 def validate_upload(file: UploadFile, size: int) -> str:
+    settings = get_settings()
     content_type = (file.content_type or "").split(";")[0].strip().lower()
     if content_type not in ALLOWED_TYPES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
@@ -47,6 +56,7 @@ def validate_upload(file: UploadFile, size: int) -> str:
 
 
 def store_bytes(user_id: UUID, filename: str, data: bytes, content_type: str) -> str:
+    settings = get_settings()
     suffix = ALLOWED_TYPES[content_type]
     key = f"{user_id}/{uuid4().hex}{suffix}"
     if settings.storage_backend == "s3":
@@ -60,6 +70,7 @@ def store_bytes(user_id: UUID, filename: str, data: bytes, content_type: str) ->
 
 
 def read_bytes(storage_key: str) -> bytes:
+    settings = get_settings()
     if settings.storage_backend == "s3":
         obj = _s3().get_object(Bucket=settings.s3_bucket, Key=storage_key)
         return obj["Body"].read()
@@ -70,6 +81,7 @@ def read_bytes(storage_key: str) -> bytes:
 
 
 def delete_bytes(storage_key: str) -> None:
+    settings = get_settings()
     if settings.storage_backend == "s3":
         _s3().delete_object(Bucket=settings.s3_bucket, Key=storage_key)
         return

@@ -6,13 +6,13 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, inlineError } from "@/lib/client";
 import type { Note, NoteType } from "@/lib/types";
 
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
 
 export function NoteEditor({ note, initialType }: { note?: Note; initialType?: NoteType }) {
-  const { t, libraries, createNote, updateNote, deleteNote, fileUrl } = useApp();
+  const { t, libraries, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
@@ -67,7 +67,7 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
       const created = await createNote({ ...payload, content: content || title });
       router.push(`/thoughts/${created.id}`);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t.app.saveFailed);
+      setMessage(inlineError(err, t.app.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -168,13 +168,14 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
           <Input value={url} onChange={(event) => setUrl(event.target.value)} />
         </Field>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
-          {t.app.attach}
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => void toggleRecord()}>
-          {recording ? t.app.voiceStop : t.app.voiceRecord}
-        </Button>
+      {fileUploadsEnabled ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
+            {t.app.attach}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => void toggleRecord()}>
+            {recording ? t.app.voiceStop : t.app.voiceRecord}
+          </Button>
         <Button
           type="button"
           variant="ghost"
@@ -197,6 +198,10 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
               setMessage(t.app.transcribeUnavailable);
               return;
             }
+            if (!fileUploadsEnabled) {
+              setMessage(t.app.uploadsComingSoon);
+              return;
+            }
             const form = new FormData();
             form.append("file", file);
             void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form })
@@ -204,21 +209,24 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
                 setContent((current) => current || result.transcript);
                 setMessage(t.app.saved);
               })
-              .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.transcribeUnavailable));
+              .catch((err: unknown) => setMessage(inlineError(err, t.app.transcribeUnavailable)));
           }}
         >
           {t.app.transcribe}
         </Button>
-        <input
-          ref={fileRef}
-          type="file"
-          className="hidden"
-          onChange={(event) => {
-            const next = event.target.files?.[0];
-            if (next) onFile(next);
-          }}
-        />
-      </div>
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            onChange={(event) => {
+              const next = event.target.files?.[0];
+              if (next) onFile(next);
+            }}
+          />
+        </div>
+      ) : (
+        <Notice>{t.app.uploadsComingSoon}</Notice>
+      )}
       {previewUrl && mimeType?.startsWith("image/") ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previewUrl} alt={fileName || title} className="max-h-80 rounded-2xl border border-line" />

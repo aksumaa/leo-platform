@@ -7,7 +7,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/field";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, type RetryAction, inlineError } from "@/lib/client";
 
 interface Source {
   type: string;
@@ -44,16 +44,16 @@ export default function AssistantPage() {
 
   const active = conversations.find((item) => item.id === activeId) ?? conversations[0];
 
-  async function load() {
-    const rows = await apiFetch<Conversation[]>("/api/conversations");
+  async function load(onRetry?: RetryAction) {
+    const rows = await apiFetch<Conversation[]>("/api/conversations", { onRetry });
     setConversations(rows);
     if (!activeId && rows[0]) setActiveId(rows[0].id);
   }
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      void load().catch((err: unknown) => setNotice(err instanceof Error ? err.message : t.app.saveFailed));
-      void apiFetch<{ generation_configured: boolean }>("/api/assistant/status")
+      void load().catch((err: unknown) => setNotice(inlineError(err, t.app.saveFailed)));
+      void apiFetch<{ generation_configured: boolean }>("/api/assistant/status", { timeoutHandling: "silent" })
         .then((status) => setConfigured(status.generation_configured))
         .catch(() => setConfigured(false));
     }, 0);
@@ -77,12 +77,12 @@ export default function AssistantPage() {
         }),
       });
       setInput("");
-      await load();
+      await load(() => void load().catch(() => undefined));
       setActiveId(conversation.id);
       const last = conversation.messages.at(-1);
       if (last?.kind === "retrieved") setNotice(t.app.assistantUnavailable);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : t.app.saveFailed);
+      setNotice(inlineError(err, t.app.saveFailed));
     } finally {
       setBusy(false);
     }

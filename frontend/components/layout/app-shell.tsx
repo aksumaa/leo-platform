@@ -25,8 +25,9 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
-import { LoadingState, Notice } from "@/components/ui/empty-state";
+import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
 import { greetingForHour } from "@/lib/format";
 
 const icons = {
@@ -44,7 +45,8 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote } = useApp();
+  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace, sessionError, retrySession, workspaceLoading } =
+    useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -64,10 +66,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || sessionError) return;
     if (!user) router.replace("/login");
     else if (!user.onboardingComplete) router.replace("/onboarding");
-  }, [ready, user, router]);
+  }, [ready, user, router, sessionError]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -86,6 +88,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       .map((book) => ({ href: `/books/${book.id}`, label: book.title }));
     return [...noteHits, ...libraryHits, ...bookHits];
   }, [query, notes, libraries, books]);
+
+  if (ready && sessionError) {
+    return (
+      <div className="mx-auto grid min-h-screen max-w-lg content-center px-5">
+        <EmptyState title={t.app.sessionUnavailable} body={sessionError} action={<Button onClick={retrySession}>{t.app.retry}</Button>} />
+      </div>
+    );
+  }
 
   if (!ready || !user || !user.onboardingComplete) {
     return <LoadingState label={t.app.loading} />;
@@ -124,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       setCaptureOpen(false);
       setStatus(t.app.saved);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : t.app.saveFailed);
+      setStatus(inlineError(err, t.app.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -360,7 +370,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {status ? <p className="mt-2 text-sm text-muted">{status}</p> : null}
         </header>
-        <main className="px-4 py-6 md:px-8">{children}</main>
+        <main className="px-4 py-6 md:px-8">
+          {error ? (
+            <div className="mb-4 grid gap-3">
+              <Notice>{error}</Notice>
+              <Button variant="secondary" onClick={() => void reloadWorkspace()}>
+                {t.app.retryLoad}
+              </Button>
+            </div>
+          ) : null}
+          {workspaceLoading ? <LoadingState label={t.app.loading} /> : children}
+        </main>
       </div>
 
       {captureOpen ? (

@@ -11,7 +11,7 @@ from app.deps import get_current_user
 from app.models import Document, User
 from app.schemas import DocumentOut
 from app.services.extraction import extract_text
-from app.services.storage import delete_bytes, read_bytes, store_bytes, validate_upload
+from app.services.storage import delete_bytes, read_bytes, require_file_uploads, store_bytes, validate_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -25,6 +25,7 @@ async def upload_document(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Document:
+    require_file_uploads()
     data = await file.read()
     content_type = validate_upload(file, len(data))
     library_id, collection_id = ensure_library_links(db, user, library_id, collection_id)

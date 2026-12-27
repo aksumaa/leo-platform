@@ -7,6 +7,7 @@ import { useState } from "react";
 import { NoteCard } from "@/components/notes/note-card";
 import { Reveal } from "@/components/motion/reveal";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
 import { DASHBOARD_WIDGETS, type DashboardWidget } from "@/lib/dashboard";
@@ -133,7 +134,7 @@ export default function DashboardPage() {
                   setDraft("");
                   setStatus(t.app.saved);
                 })
-                .catch((err: unknown) => setStatus(err instanceof Error ? err.message : t.app.saveFailed))
+                .catch((err: unknown) => setStatus(inlineError(err, t.app.saveFailed)))
                 .finally(() => setSaving(false));
             }}
           >

@@ -6,7 +6,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { apiBlob, apiFetch } from "@/lib/client";
+import { apiBlob, apiFetch, inlineError } from "@/lib/client";
 
 export default function BookDetailPage() {
   const params = useParams<{ id: string }>();
@@ -176,7 +176,7 @@ export default function BookDetailPage() {
             onClick={() => {
               void apiFetch<{ summary: string; themes: Array<{ theme: string }>; ai_summary?: string }>(`/api/books/${book.id}/analyze`, { method: "POST" })
                 .then((result) => setStudio([result.summary, result.themes.map((item) => item.theme).join(", "), result.ai_summary].filter(Boolean).join("\n")))
-                .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
+                .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
             }}
           >
             {t.app.analyzeBook}
@@ -186,7 +186,7 @@ export default function BookDetailPage() {
             onClick={() => {
               void apiFetch<{ chapters: Array<{ title: string; summary: string }>; ai_outline?: string }>(`/api/books/${book.id}/outline`, { method: "POST" })
                 .then((result) => setStudio(result.ai_outline || result.chapters.map((chapter) => `${chapter.title}: ${chapter.summary}`).join("\n")))
-                .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
+                .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
             }}
           >
             {t.app.buildOutline}
@@ -203,7 +203,7 @@ export default function BookDetailPage() {
                   setDrafts((current) => ({ ...current, [active.id]: result.content }));
                   setStudio(result.content);
                 })
-                .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
+                .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
             }}
           >
             {t.app.draftChapter}
@@ -220,7 +220,7 @@ export default function BookDetailPage() {
                   setDrafts((current) => ({ ...current, [active.id]: result.content }));
                   setStudio(result.content);
                 })
-                .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
+                .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
             }}
           >
             {t.app.reviseChapter}

@@ -13,6 +13,8 @@ alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
+Migrations run as a separate step (`python -m app.core.migrate` or `alembic upgrade head`) over `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL` outside Vercel. Starting the API does not migrate.
+
 Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
 ## Main endpoints

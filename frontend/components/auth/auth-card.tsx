@@ -3,18 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
-import { useApp } from "@/components/providers/app-provider";
+import { useApp, type AuthFailure } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
-import { ApiError, apiFetch } from "@/lib/client";
-
-interface MeResponse {
-  onboarding_complete: boolean;
-}
+import { RetryNotice } from "@/components/ui/timeout-notice";
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -25,8 +21,8 @@ function passwordScore(password: string): number {
   return score;
 }
 
-export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
-  const { t, login, signup } = useApp();
+export function AuthCard({ mode }: { mode: "login" | "signup" }) {
+  const { t, login, signup, error: workspaceError } = useApp();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -37,32 +33,16 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState(false);
-  const [forgotNotice, setForgotNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<AuthFailure | null>(null);
   const score = useMemo(() => passwordScore(password), [password]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onSubmit(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    const retrying = failure !== null;
     setError(null);
-    if (mode === "forgot") {
-      setBusy(true);
-      try {
-        const result = await apiFetch<{ detail: string; reset_path?: string }>("/api/auth/forgot-password", {
-          method: "POST",
-          body: JSON.stringify({ email }),
-        });
-        if (result.reset_path) {
-          router.push(result.reset_path);
-          return;
-        }
-        setForgotNotice(result.detail || t.auth.forgotBody);
-      } catch (err) {
-        setForgotNotice(err instanceof Error ? err.message : t.auth.forgotBody);
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
+    setFailure(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError(t.auth.emailInvalid);
       return;
@@ -86,14 +66,19 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
       }
     }
     setBusy(true);
-    const result = mode === "signup" ? await signup(name, email, password) : await login(email, password, remember);
-    setBusy(false);
-    if (result === "exists") setError(t.auth.exists);
-    else if (result === "passwordShort") setError(t.auth.passwordShort);
-    else if (result) setError(t.auth.invalid);
-    else {
-      const me = await apiFetch<MeResponse>("/api/auth/me");
-      router.push(me.onboarding_complete ? "/dashboard" : "/onboarding");
+    try {
+      const result = mode === "signup" ? await signup(name, email, password, retrying) : await login(email, password, remember);
+      if (result === "timeout" || result === "unreachable") setFailure(result);
+      else if (result === "exists") setError(t.auth.exists);
+      else if (result === "passwordShort") setError(t.auth.passwordShort);
+      else if (result === "invalid") setError(t.auth.invalid);
+      else {
+        router.push(result.onboarding_complete ? "/dashboard" : "/onboarding");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.auth.invalid);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -107,7 +92,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
         <div>
           <p className="text-xs tracking-[0.18em] text-accent uppercase">{t.tagline}</p>
           <h1 className="display mt-2 text-4xl text-navy">
-            {mode === "login" ? t.auth.loginTitle : mode === "signup" ? t.auth.signupTitle : t.auth.forgotTitle}
+            {mode === "login" ? t.auth.loginTitle : t.auth.signupTitle}
           </h1>
         </div>
         <Notice>{t.auth.localNotice}</Notice>
@@ -120,8 +105,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
           <Field label={t.auth.email}>
             <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
           </Field>
-          {mode !== "forgot" ? (
-            <Field label={t.auth.password}>
+          <Field label={t.auth.password}>
               <div className="relative">
                 <Input
                   type={showPassword ? "text" : "password"}
@@ -140,7 +124,6 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
                 </button>
               </div>
             </Field>
-          ) : null}
           {mode === "signup" ? (
             <>
               <div className="grid gap-2">
@@ -178,28 +161,28 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
             </label>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
-          {forgotNotice ? <Notice>{forgotNotice}</Notice> : null}
+          {failure ? (
+            <RetryNotice
+              message={failure === "timeout" ? t.app.requestTimeout : t.app.requestFailed}
+              retryLabel={t.app.retry}
+              onRetry={() => void onSubmit()}
+              busy={busy}
+            />
+          ) : null}
+          {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           <Button type="submit" disabled={busy}>
-            {busy ? t.app.saving : mode === "login" ? t.auth.login : mode === "signup" ? t.auth.signup : t.auth.reset}
+            {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
+            {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
           </Button>
         </form>
-        {mode !== "forgot" ? (
-          <>
-            <Button type="button" variant="secondary" onClick={() => setGoogleNotice(true)}>
-              {t.auth.google}
-            </Button>
-            {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
-          </>
-        ) : null}
+        <>
+          <Button type="button" variant="secondary" onClick={() => setGoogleNotice(true)}>
+            {t.auth.google}
+          </Button>
+          {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
+        </>
         <div className="flex flex-wrap gap-3 text-sm text-muted">
-          {mode === "login" ? (
-            <>
-              <Link href="/signup">{t.auth.noAccount}</Link>
-              <Link href="/forgot-password">{t.auth.forgot}</Link>
-            </>
-          ) : (
-            <Link href="/login">{t.auth.hasAccount}</Link>
-          )}
+          {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
           <Link href="/">{t.auth.backHome}</Link>
         </div>
       </div>

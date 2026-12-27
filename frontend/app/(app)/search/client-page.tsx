@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, inlineError, isRequestTimeout } from "@/lib/client";
 
 interface SearchHit {
   type: string;
@@ -24,6 +24,7 @@ export default function SearchPage() {
   const [items, setItems] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
 
   async function runSearch(value: string) {
     const next = value.trim();
@@ -33,11 +34,13 @@ export default function SearchPage() {
     }
     setLoading(true);
     setError(null);
+    setTimedOut(false);
     try {
       const result = await apiFetch<{ items: SearchHit[] }>(`/api/search?q=${encodeURIComponent(next)}&mode=${mode}`);
       setItems(result.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.app.saveFailed);
+      setError(inlineError(err, t.app.saveFailed));
+      setTimedOut(isRequestTimeout(err));
     } finally {
       setLoading(false);
     }
@@ -81,7 +84,7 @@ export default function SearchPage() {
       </form>
       {loading ? <Notice>{t.app.loading}</Notice> : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {!loading && query && items.length === 0 && !error ? (
+      {!loading && query && items.length === 0 && !error && !timedOut ? (
         <EmptyState title={t.app.searchEmpty} body={t.app.emptySearch} />
       ) : null}
       <div className="grid gap-3">
