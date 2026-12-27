@@ -1,12 +1,9 @@
-import os
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, thoughts, voice
 from app.core.config import get_settings
 from app.core.database import ensure_extensions
-from app.core.migrate import run_migrations
 from app.core.redis import get_redis
 
 settings = get_settings()
@@ -54,19 +51,8 @@ app.include_router(graph.router, prefix="/api/v1")
 app.include_router(voice.router, prefix="/api/v1")
 
 
-def _should_run_migrations() -> bool:
-    flag = os.getenv("RUN_MIGRATIONS", "").strip().lower()
-    if flag in {"0", "false", "no"}:
-        return False
-    if flag in {"1", "true", "yes"}:
-        return True
-    return bool(os.getenv("VERCEL"))
-
-
 @app.on_event("startup")
 def on_startup() -> None:
-    if _should_run_migrations():
-        run_migrations()
     ensure_extensions()
     get_redis()
 
