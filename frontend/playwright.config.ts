@@ -1,0 +1,38 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Use localhost (not 127.0.0.1) so FastAPI CORS matches the default dev origin.
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+const apiURL = process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8000";
+
+export default defineConfig({
+  testDir: "./e2e",
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
+  fullyParallel: false,
+  retries: process.env.CI ? 1 : 0,
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER
+    ? undefined
+    : [
+        {
+          command: `bash -c 'cd ../backend && . .venv/bin/activate && DATABASE_URL=postgresql+psycopg://leo:leo@localhost:5432/leo JWT_SECRET=local-test-secret APP_ENV=development REDIS_URL=redis://localhost:6379/0 uvicorn app.main:app --host 127.0.0.1 --port 8000'`,
+          url: `${apiURL}/api/health`,
+          reuseExistingServer: true,
+          timeout: 120_000,
+        },
+        {
+          command: "npm run start",
+          url: baseURL,
+          reuseExistingServer: true,
+          env: {
+            ...process.env,
+            NEXT_PUBLIC_API_URL: apiURL,
+          },
+          timeout: 120_000,
+        },
+      ],
+});

@@ -380,6 +380,8 @@ export const en = {
     edit: "Edit",
     create: "Create",
     loading: "Loading workspace",
+    workspaceLoadFailed: "You are signed in, but workspace data could not be loaded. Try again.",
+    retryLoad: "Retry loading",
     emptyNotes: "Your ideas start here.",
     emptyNotesBody: "Capture a thought, or create one and choose a library.",
     emptyLibraries: "Create your first personal library.",

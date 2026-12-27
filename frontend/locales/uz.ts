@@ -382,6 +382,8 @@ export const uz: Dictionary = {
     edit: "Tahrirlash",
     create: "Yaratish",
     loading: "Makon yuklanmoqda",
+    workspaceLoadFailed: "Kirish muvaffaqiyatli, lekin makon maʼlumotlari yuklanmadi. Qayta urinib ko‘ring.",
+    retryLoad: "Qayta yuklash",
     emptyNotes: "G‘oyalaringiz shu yerdan boshlanadi.",
     emptyNotesBody: "Fikr saqlang yoki yarating va kutubxona tanlang.",
     emptyLibraries: "Birinchi shaxsiy kutubxonangizni yarating.",
