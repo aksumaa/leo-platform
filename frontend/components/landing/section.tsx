@@ -2,7 +2,7 @@
 
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import type { PointerEvent, ReactNode } from "react";
-import { useDesktopMotion } from "@/components/landing/use-wide";
+import { useDesktopMotion, useWide } from "@/components/landing/use-wide";
 
 export function Rise({
   children,
@@ -13,14 +13,16 @@ export function Rise({
   delay?: number;
   className?: string;
 }) {
+  const mobile = useWide("(max-width: 767px)");
   return (
     <motion.div
       data-rise=""
+      data-light-rise=""
       className={className}
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.6, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: mobile ? 0.25 : 0.6, delay: mobile ? 0 : delay, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
@@ -30,7 +32,7 @@ export function Rise({
 export function SectionIntro({ title, body, className = "" }: { title: string; body: string; className?: string }) {
   return (
     <Rise className={`min-w-0 ${className}`}>
-      <h2 className="display text-3xl leading-tight text-navy sm:text-4xl md:text-5xl">{title}</h2>
+      <h2 className="display text-3xl leading-tight text-navy max-sm:text-2xl sm:text-4xl md:text-5xl">{title}</h2>
       <p className="mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">{body}</p>
     </Rise>
   );

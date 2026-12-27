@@ -45,7 +45,7 @@ export default function BooksPage() {
           <Field label={t.app.libraryDescription}>
             <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
           </Field>
-          <div className="flex gap-2">
+          <div className="mobile-save-bar flex gap-2">
             <Button type="submit">{t.app.create}</Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {t.app.cancel}

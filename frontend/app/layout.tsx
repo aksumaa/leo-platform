@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Manrope, Outfit } from "next/font/google";
+import { MobileViewport } from "@/components/layout/mobile-viewport";
 import { AppProvider } from "@/components/providers/app-provider";
 import { ConfirmHost } from "@/components/ui/confirm";
 import { ToastViewport } from "@/components/ui/toast";
@@ -22,6 +24,13 @@ export const metadata: Metadata = {
   description: "LEO brings thoughts, memories, knowledge, books, and learning into one personal space.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${manrope.variable} ${outfit.variable} h-full antialiased`} data-theme="light" data-scroll-behavior="smooth">
@@ -30,6 +39,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <ToastViewport />
           <ConfirmHost />
+          <Suspense fallback={null}>
+            <MobileViewport />
+          </Suspense>
         </AppProvider>
       </body>
     </html>

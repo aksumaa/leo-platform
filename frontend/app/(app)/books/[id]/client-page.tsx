@@ -51,7 +51,7 @@ export default function BookDetailPage() {
     <div className="grid gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <form
-          className="grid min-w-0 flex-1 gap-3"
+          className="grid min-w-0 flex-1 gap-3 max-md:basis-full"
           onSubmit={(event) => {
             event.preventDefault();
             void updateBook(book.id, { title, description }).then(() => setMessage(t.app.saved));
@@ -59,7 +59,7 @@ export default function BookDetailPage() {
         >
           <Input value={title || book.title} onChange={(event) => setTitle(event.target.value)} aria-label={t.app.title} />
           <Input value={description || book.description} onChange={(event) => setDescription(event.target.value)} aria-label={t.app.libraryDescription} />
-          <div className="flex items-center gap-3">
+          <div className="mobile-save-bar flex items-center gap-3">
             <Button type="submit">{t.app.save}</Button>
             <p className="text-sm text-muted">
               {book.chapters.filter((chapter) => chapter.content.trim()).length}/{book.chapters.length || 0} {t.app.bookProgress}
@@ -98,7 +98,7 @@ export default function BookDetailPage() {
         </form>
         <div className="flex flex-wrap gap-2">
           {book.chapters.map((chapter, index) => (
-            <div key={chapter.id} className="flex gap-1">
+            <div key={chapter.id} className="flex gap-1 max-md:max-w-full max-md:flex-wrap">
               <Button variant={active?.id === chapter.id ? "primary" : "secondary"} onClick={() => setActiveId(chapter.id)}>
                 {chapter.title}
               </Button>

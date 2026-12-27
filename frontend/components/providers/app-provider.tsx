@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MotionConfig } from "framer-motion";
 import { TimeoutNoticeHost } from "@/components/ui/timeout-notice";
 import {
   ApiError,
@@ -1123,9 +1124,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={value}>
-      <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
-        {children}
-      </TimeoutNoticeHost>
+      <MotionConfig reducedMotion="user">
+        <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
+          {children}
+        </TimeoutNoticeHost>
+      </MotionConfig>
     </AppContext.Provider>
   );
 }

@@ -4,7 +4,7 @@ import { motion, useInView } from "framer-motion";
 import { AudioLines, FileText, Maximize2, Play, Sparkles, Tag, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Section, SectionIntro } from "@/components/landing/section";
-import { useStill } from "@/components/landing/use-wide";
+import { useStill, useWide } from "@/components/landing/use-wide";
 import { useApp } from "@/components/providers/app-provider";
 import { fill, languageLabel } from "@/lib/voice";
 
@@ -21,6 +21,7 @@ export function KeepShowcase() {
   const { t } = useApp();
   const k = t.landing.keep;
   const still = useStill();
+  const mobile = useWide("(max-width: 767px)");
   const list = useRef<HTMLDivElement>(null);
   const seen = useInView(list, { once: true, amount: 0.15 });
   const [open, setOpen] = useState<WindowId | null>(null);
@@ -43,10 +44,11 @@ export function KeepShowcase() {
             key={item.id}
             data-rise=""
             data-keep={item.id}
+            data-light-rise=""
             className="relative w-[86%] max-w-md shrink-0 snap-start lg:w-auto lg:max-w-none"
             initial={{ opacity: 0, y: 32, rotate: index % 2 ? 2 : -2 }}
             animate={still || seen ? { opacity: 1, y: 0, rotate: 0 } : undefined}
-            transition={{ duration: still ? 0 : 0.65, delay: still ? 0 : index * 0.12, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: still ? 0 : mobile ? 0.25 : 0.65, delay: still || mobile ? 0 : index * 0.12, ease: [0.22, 1, 0.36, 1] }}
           >
             <AppWindow id={item.id} color={item.color} />
             <button
@@ -104,13 +106,14 @@ function Enlarged({ id, color, onClose }: { id: WindowId; color: string; onClose
       onClick={(event) => {
         if (event.target === event.currentTarget) dialog.current?.close();
       }}
-      className="m-auto max-h-[92svh] w-[min(94vw,52rem)] overflow-visible bg-transparent p-0 text-ink backdrop:bg-[#12081f]/60 backdrop:backdrop-blur-sm"
+      className="mobile-dialog m-auto max-h-[92svh] w-[min(94vw,52rem)] overflow-visible bg-transparent p-0 text-ink backdrop:bg-[#12081f]/60 backdrop:backdrop-blur-sm"
     >
       <motion.div
         initial={still ? false : { opacity: 0, scale: 0.94 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-        className="relative max-h-[92svh] overflow-y-auto rounded-[22px]"
+        data-light-rise=""
+        className="mobile-dialog-body relative max-h-[92svh] overflow-y-auto rounded-[22px]"
       >
         <AppWindow id={id} color={color} large />
         <button
@@ -259,7 +262,7 @@ function UniversityWindow({ large }: { large: boolean }) {
   ];
   return (
     <div className="grid gap-2.5">
-      <div className={`grid gap-2.5 ${large ? "sm:grid-cols-2" : "grid-cols-2"}`}>
+      <div className={`grid gap-2.5 ${large ? "sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
         {lessons.map(([subject, title, body]) => (
           <div key={subject} className="flex min-w-0 flex-col">
             <p className="mb-1 text-[11px] font-medium text-muted">{subject}</p>

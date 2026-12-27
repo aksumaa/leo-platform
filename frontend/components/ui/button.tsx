@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useDesktopMotion } from "@/components/landing/use-wide";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -25,14 +26,15 @@ export function Button({
   variant?: Variant;
 }) {
   const reduce = useReducedMotion();
+  const desktop = useDesktopMotion();
 
   return (
     <motion.button
       type={type}
       disabled={disabled}
       onClick={onClick}
-      whileHover={reduce || disabled ? undefined : { y: -1 }}
-      whileTap={reduce || disabled ? undefined : { scale: 0.98 }}
+      whileHover={reduce || disabled || !desktop ? undefined : { y: -1 }}
+      whileTap={reduce || disabled || !desktop ? undefined : { scale: 0.98 }}
       className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
       aria-label={props["aria-label"]}
     >

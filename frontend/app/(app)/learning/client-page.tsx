@@ -203,13 +203,13 @@ export default function LearningPage() {
           <div className="mt-5 grid gap-3">
             {vocab.map((item) => (
               <div key={item.id} className="rounded-2xl border border-line p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex items-start justify-between gap-3 max-md:flex-col">
+                  <div className="max-md:min-w-0">
                     <p className="font-medium">{item.word}</p>
                     <p className="text-sm text-muted">{item.translation}</p>
                     <p className="mt-2 text-sm">{item.example}</p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 max-md:flex-wrap">
                     <Button variant="ghost" onClick={() => void explain(item.word)}>
                       {t.app.explainWord}
                     </Button>
@@ -233,7 +233,7 @@ export default function LearningPage() {
             ) : (
               <p className="mt-3 text-sm text-muted">{t.app.emptyLearningBody}</p>
             )}
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex gap-2 max-md:flex-wrap">
               <Button variant="secondary" onClick={() => { setCardIndex((value) => value + 1); setFlipped(false); }}>
                 {t.app.open}
               </Button>
@@ -297,7 +297,7 @@ export default function LearningPage() {
           <div className="panel p-5">
             <h2 className="font-medium">{t.app.goals}</h2>
             <form
-              className="mt-3 flex gap-2"
+              className="mt-3 flex gap-2 max-md:flex-col"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!goal.trim()) return;

@@ -112,7 +112,7 @@ export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Not
   }
 
   const modeSwitch = note ? null : (
-    <div role="group" aria-label={t.voice.mode} className="flex w-fit gap-1 rounded-full border border-line bg-surface p-1">
+    <div role="group" aria-label={t.voice.mode} className="flex w-fit max-w-full gap-1 rounded-full border border-line bg-surface p-1">
       {[
         { voice: false, label: t.voice.write, Icon: PenLine },
         { voice: true, label: t.voice.open, Icon: Mic },
@@ -138,9 +138,9 @@ export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Not
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 max-md:contents">
         <h1 className="display text-3xl">{note ? t.app.edit : t.app.newNote}</h1>
-        <div className={voiceMode ? "hidden" : "flex gap-2"}>
+        <div className={voiceMode ? "hidden" : "mobile-save-bar flex gap-2 max-md:order-last"}>
           {note ? (
             <Button
               variant="danger"
@@ -256,7 +256,7 @@ export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Not
           <>
             {previewUrl && shownMime?.startsWith("image/") ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewUrl} alt={shownName || title} className="max-h-80 rounded-2xl border border-line" />
+              <img src={previewUrl} alt={shownName || title} className="max-h-80 rounded-2xl border border-line max-md:max-w-full" />
             ) : null}
             {previewUrl && shownMime?.startsWith("audio/") ? <audio controls src={previewUrl} /> : null}
             {shownName ? <p className="text-sm text-muted">{shownName}</p> : null}

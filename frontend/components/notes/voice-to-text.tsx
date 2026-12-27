@@ -593,7 +593,7 @@ export function VoiceToText({ active = true }: { active?: boolean }) {
                     </p>
                   )
                 ) : null}
-                <div className="flex flex-wrap gap-2">
+                <div className="mobile-save-bar flex flex-wrap gap-2">
                   <Button onClick={() => void save()} disabled={phase !== "idle" || !text.trim()}>
                     {phase === "saving" ? v.saving : v.save}
                   </Button>

@@ -16,7 +16,7 @@ export function LibrariesStory() {
   return (
     <Section id="libraries" split={false}>
       <SectionIntro title={t.landing.librariesStoryTitle} body={t.landing.librariesStoryBody} />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         {collections.map((collection, index) => (
           <Rise key={collection.image} delay={index * 0.06}>
             <TiltCard className="relative h-44 overflow-hidden rounded-[22px] shadow-[var(--shadow)] sm:h-64">

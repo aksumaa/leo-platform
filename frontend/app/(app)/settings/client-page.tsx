@@ -38,7 +38,7 @@ export default function SettingsPage() {
         <p className="text-sm text-muted">{user?.email}</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {status ? <Notice>{status}</Notice> : null}
-        <Button type="submit">{t.app.saveProfile}</Button>
+        <Button type="submit" className="mobile-save-button">{t.app.saveProfile}</Button>
       </form>
       <div className="panel grid gap-3 p-5">
         <p className="text-sm text-muted">

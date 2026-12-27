@@ -307,12 +307,12 @@ export function SharingPanel({ library }: { library: Library }) {
       ) : null}
 
       {preview ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_28%,transparent)] px-4">
+        <div className="mobile-sheet-overlay fixed inset-0 z-50 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_28%,transparent)] px-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="public-confirm-title"
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow)] sm:p-6"
+            className="mobile-sheet max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow)] sm:p-6"
           >
             <h2 id="public-confirm-title" className="display text-2xl text-navy">
               {s.publicConfirmTitle}
@@ -324,7 +324,7 @@ export function SharingPanel({ library }: { library: Library }) {
               <li>{fill(s.publicItemFiles, { count: preview.documents.length })}</li>
               <li>{s.publicItemFuture}</li>
             </ul>
-            <div className="mt-6 grid gap-2 sm:flex sm:justify-end">
+            <div className="mobile-sheet-actions mt-6 grid gap-2 sm:flex sm:justify-end" data-close-host="">
               <Button variant="ghost" onClick={() => setPreview(null)}>
                 {t.app.cancel}
               </Button>

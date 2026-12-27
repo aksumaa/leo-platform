@@ -89,7 +89,7 @@ export default function SearchPage() {
       ) : null}
       <div className="grid gap-3">
         {items.map((item) => (
-          <Link key={`${item.type}-${item.id}`} href={item.href} className="panel flex items-center justify-between p-4">
+          <Link key={`${item.type}-${item.id}`} href={item.href} className="panel flex items-center justify-between p-4 max-md:gap-3 max-md:[&>*:first-child]:min-w-0">
             <div>
               <p className="font-medium">{item.title}</p>
               <p className="text-sm text-muted">{item.type}</p>
