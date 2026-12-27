@@ -41,6 +41,7 @@ class TimestampMixin:
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("telegram_id", name="uq_users_telegram_id"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
@@ -52,6 +53,7 @@ class User(TimestampMixin, Base):
     onboarding_complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     onboarding_step: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     onboarding_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
     password_resets: Mapped[list["PasswordResetToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -407,8 +409,46 @@ class KnowledgeLink(Base):
 
 class TranscriptionUsage(Base):
     __tablename__ = "transcription_usage"
-    __table_args__ = (Index("ix_transcription_usage_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_transcription_usage_user_created", "user_id", "created_at"),
+        Index("ix_transcription_usage_user_feature_created", "user_id", "feature", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    feature: Mapped[str] = mapped_column(String(32), default="transcription", server_default="transcription", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TelegramChat(TimestampMixin, Base):
+    __tablename__ = "telegram_chats"
+    __table_args__ = (
+        CheckConstraint("language IS NULL OR language IN ('uz', 'ru', 'en')", name="ck_telegram_chats_language"),
+    )
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    awaiting_question_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramLinkCode(Base):
+    __tablename__ = "telegram_link_codes"
+    __table_args__ = (
+        UniqueConstraint("code_hash", name="uq_telegram_link_codes_code_hash"),
+        Index("ix_telegram_link_codes_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TelegramUpdate(Base):
+    __tablename__ = "telegram_updates"
+    __table_args__ = (Index("ix_telegram_updates_created_at", "created_at"),)
+
+    update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

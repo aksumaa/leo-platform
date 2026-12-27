@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 
 from pydantic import model_validator
@@ -6,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.providers import (
     DEFAULT_AI_MODEL,
+    DEFAULT_EMBEDDING_MODEL,
+    EMBEDDING_MODELS,
     DEFAULT_TRANSCRIPTION_MODEL,
     OPENAI_BASE_URL,
     clean_base_url,
@@ -91,6 +94,14 @@ class Settings(BaseSettings):
     transcription_rate_limit: int = 20
     transcription_rate_window_seconds: int = 3600
 
+    assistant_daily_limit: int = 50
+    transcription_daily_limit: int = 30
+
+    bot_token: str = ""
+    telegram_webhook_secret: str = ""
+    telegram_bot_username: str = ""
+    telegram_api_url: str = "https://api.telegram.org"
+
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
@@ -123,6 +134,10 @@ class Settings(BaseSettings):
             self.storage_dir = "/tmp/leo-storage"
 
         self._apply_provider_defaults()
+        self.bot_token = clean_value(self.bot_token)
+        self.telegram_webhook_secret = clean_value(self.telegram_webhook_secret)
+        self.telegram_bot_username = clean_value(self.telegram_bot_username).lstrip("@")
+        self.telegram_api_url = clean_value(self.telegram_api_url).rstrip("/") or "https://api.telegram.org"
 
         if (os.getenv("VERCEL") or self.app_env == "production") and self.jwt_secret in UNSAFE_JWT_SECRETS:
             raise ValueError("JWT_SECRET must be set to a unique production secret")
@@ -133,6 +148,7 @@ class Settings(BaseSettings):
         self.ai_provider = clean_value(self.ai_provider).lower() or "openai-compatible"
         self.ai_base_url = clean_base_url(self.ai_base_url) or OPENAI_BASE_URL
         self.ai_model = clean_value(self.ai_model) or DEFAULT_AI_MODEL
+        self.embedding_model = clean_value(self.embedding_model) or DEFAULT_EMBEDDING_MODEL
         self.transcription_api_key = clean_key(self.transcription_api_key)
         self.transcription_base_url = clean_base_url(self.transcription_base_url)
         self.transcription_model = clean_value(self.transcription_model) or DEFAULT_TRANSCRIPTION_MODEL
@@ -148,6 +164,8 @@ class Settings(BaseSettings):
                 self.ai_provider = "anthropic"
             if self.ai_model == DEFAULT_AI_MODEL:
                 self.ai_model = provider.chat_model
+            if self.embedding_model == DEFAULT_EMBEDDING_MODEL and provider.name in EMBEDDING_MODELS:
+                self.embedding_model = EMBEDDING_MODELS[provider.name]
 
         speech_key = self.transcription_api_key or ("" if self.ai_provider == "anthropic" else self.ai_api_key)
         speech = provider_for_key(speech_key) or provider_for_name(self.transcription_provider)
@@ -214,6 +232,11 @@ class Settings(BaseSettings):
         if self.transcription_provider.strip().lower() in {"none", "off", "disabled"}:
             return False
         return bool(self.transcription_key and self.transcription_url)
+
+    @property
+    def telegram_configured(self) -> bool:
+        # Telegram accepts only these characters in the webhook secret token.
+        return bool(self.bot_token) and re.fullmatch(r"[A-Za-z0-9_-]{1,256}", self.telegram_webhook_secret) is not None
 
     @property
     def smtp_configured(self) -> bool:

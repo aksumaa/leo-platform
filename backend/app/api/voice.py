@@ -1,13 +1,10 @@
-from datetime import UTC, datetime, timedelta
-
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.deps import get_current_user
-from app.models import TranscriptionUsage, User
+from app.models import User
 from app.services.transcription import (
     AUDIO_FORMATS,
     SUPPORTED_LANGUAGES,
@@ -15,36 +12,9 @@ from app.services.transcription import (
     read_audio,
     transcribe,
 )
+from app.services.usage import TRANSCRIPTION, release_usage, reserve_usage
 
 router = APIRouter(prefix="/transcriptions", tags=["transcriptions"])
-
-
-def _reserve_quota(db: Session, user: User) -> None:
-    settings = get_settings()
-    limit = settings.transcription_rate_limit
-    window = max(1, settings.transcription_rate_window_seconds)
-    if limit <= 0:
-        return
-    now = datetime.now(UTC)
-    cutoff = now - timedelta(seconds=window)
-    # Serialize quota checks for one user across instances.
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"transcription:{user.id}"})
-    db.query(TranscriptionUsage).filter(
-        TranscriptionUsage.user_id == user.id, TranscriptionUsage.created_at < cutoff
-    ).delete(synchronize_session=False)
-    used, oldest = (
-        db.query(func.count(TranscriptionUsage.id), func.min(TranscriptionUsage.created_at))
-        .filter(TranscriptionUsage.user_id == user.id)
-        .one()
-    )
-    if used >= limit:
-        db.commit()
-        retry_after = max(1, int((oldest + timedelta(seconds=window) - now).total_seconds()) + 1)
-        raise TranscriptionError(
-            429, "rate_limited", "Too many transcription requests. Try again later.", {"Retry-After": str(retry_after)}
-        )
-    db.add(TranscriptionUsage(user_id=user.id, created_at=now))
-    db.commit()
 
 
 @router.get("/config")
@@ -79,10 +49,15 @@ def create_transcription(
     finally:
         file.file.close()
 
-    _reserve_quota(db, user)
+    usage_id = reserve_usage(db, user.id, TRANSCRIPTION)
     # Release the database connection while the provider works.
     db.close()
-    result = transcribe(audio, None if requested == "auto" else requested)
+    try:
+        result = transcribe(audio, None if requested == "auto" else requested)
+    except TranscriptionError as exc:
+        if exc.code != "empty_result":
+            release_usage(db, usage_id)
+        raise
     return {
         "transcript": result.text,
         "language": result.language,

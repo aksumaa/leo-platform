@@ -72,6 +72,10 @@ Preview deployments skip migrations so they cannot change a shared production da
 
 Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
 
+## Telegram bot
+
+Set `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (letters, digits, `_`, `-`) for production. The production deploy step registers `/api/telegram/webhook` on `APP_PUBLIC_URL` and the bot commands. Users connect from Settings with a single-use link that expires after 10 minutes. Without these variables the site works normally and the webhook returns 503.
+
 ## Tests
 
 ```bash

@@ -24,7 +24,7 @@ export default defineConfig({
           reuseExistingServer: true,
         },
         {
-          command: `bash -c 'cd ../backend && . .venv/bin/activate && DATABASE_URL=postgresql+psycopg://leo:leo@localhost:5432/leo JWT_SECRET=local-test-secret APP_ENV=development REDIS_URL=redis://localhost:6379/0 TRANSCRIPTION_API_KEY=e2e-stub TRANSCRIPTION_BASE_URL=http://127.0.0.1:8765/v1 uvicorn app.main:app --host 127.0.0.1 --port 8000'`,
+          command: `bash -c 'cd ../backend && . .venv/bin/activate && DATABASE_URL=postgresql+psycopg://leo:leo@localhost:5432/leo JWT_SECRET=local-test-secret APP_ENV=development REDIS_URL=redis://localhost:6379/0 TRANSCRIPTION_API_KEY=e2e-stub TRANSCRIPTION_BASE_URL=http://127.0.0.1:8765/v1 BOT_TOKEN=1:e2e TELEGRAM_WEBHOOK_SECRET=e2e-secret TELEGRAM_API_URL=http://127.0.0.1:8765/telegram uvicorn app.main:app --host 127.0.0.1 --port 8000'`,
           url: `${apiURL}/api/health`,
           reuseExistingServer: true,
           timeout: 120_000,

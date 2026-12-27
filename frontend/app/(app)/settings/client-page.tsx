@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp } from "@/components/providers/app-provider";
+import { TelegramConnection } from "@/components/settings/telegram-connection";
 import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
@@ -45,6 +46,7 @@ export default function SettingsPage() {
         </p>
         <PreferenceControls />
       </div>
+      <TelegramConnection />
       <Notice>{t.app.remotePending}</Notice>
       <div className="panel grid gap-2 p-5 text-sm text-muted">
         <p>{t.app.localMode}</p>

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, thoughts, voice
+from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, telegram, thoughts, voice
 from app.core.config import get_settings
 from app.core.redis import get_redis
 from app.services.transcription import TranscriptionError
@@ -68,6 +68,7 @@ app.include_router(assistant.router, prefix=prefix)
 app.include_router(studio.router, prefix=prefix)
 app.include_router(graph.router, prefix=prefix)
 app.include_router(voice.router, prefix=prefix)
+app.include_router(telegram.router, prefix=prefix)
 
 # Architecture alias kept for the earlier /api/v1 plan.
 app.include_router(auth.router, prefix="/api/v1")

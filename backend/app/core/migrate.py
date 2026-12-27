@@ -75,6 +75,26 @@ def run_migrations() -> None:
     command.upgrade(config, "head")
 
 
+def register_telegram() -> None:
+    """Register the Telegram webhook and commands during production deploys only."""
+    if os.getenv("VERCEL_ENV") != "production":
+        return
+    settings = get_settings()
+    if not settings.telegram_configured:
+        if settings.bot_token or settings.telegram_webhook_secret:
+            print("Skipping Telegram setup: set both BOT_TOKEN and a valid TELEGRAM_WEBHOOK_SECRET.")
+        return
+    from app.services.telegram import TelegramError, register_webhook
+
+    try:
+        register_webhook()
+    except TelegramError as exc:
+        # The website must still deploy when Telegram is unavailable.
+        print(f"Telegram setup failed: {exc}", file=sys.stderr)
+        return
+    print("Telegram webhook and commands registered.")
+
+
 def main() -> int:
     if should_skip_preview():
         print(
@@ -87,6 +107,7 @@ def main() -> int:
     except MigrationConfigError as exc:
         print(f"Migration setup failed: {exc}", file=sys.stderr)
         return 1
+    register_telegram()
     return 0
 
 
