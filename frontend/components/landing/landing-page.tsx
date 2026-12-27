@@ -30,6 +30,7 @@ function Brand({ preload = false }: { preload?: boolean }) {
         alt=""
         width={44}
         height={44}
+        unoptimized
         preload={preload}
         className="leo-mark -m-0.5 size-10 shrink-0 sm:size-11"
       />

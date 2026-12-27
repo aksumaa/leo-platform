@@ -36,7 +36,10 @@ for (const viewport of viewports) {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto("/");
       const header = page.locator("header").first();
-      await expect(header.locator('img[src*="logo-mark"]')).toBeVisible();
+      const mark = header.locator('img[src*="logo-mark"]');
+      await expect(mark).toBeVisible();
+      await expect.poll(() => mark.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await expect(page.locator('img[src*="/_next/image"]')).toHaveCount(0);
       await expect(header.getByText("Learn. Organize. Grow.")).toBeVisible();
       await expect(page.locator('a[href="/colors"]')).toHaveCount(0);
       await expect(page.getByText("In development")).toHaveCount(0);

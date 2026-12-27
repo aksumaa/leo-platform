@@ -19,7 +19,7 @@ export function FinalCta({
   return (
     <section className="mx-auto w-full max-w-6xl px-5 pb-16">
       <Rise className="relative overflow-hidden rounded-[28px] sm:rounded-[36px]">
-        <LandingImage src="/landing/reader-window.jpg" alt="" sizes="(max-width: 1152px) 100vw, 1152px" />
+        <LandingImage src="/landing/reader-window.webp" alt="" />
         <div className="absolute inset-0 bg-[#1e1b4b]/70" />
         <div className="relative px-6 py-14 text-white md:px-14 md:py-20">
           <h2 className="display max-w-3xl text-3xl leading-tight sm:text-4xl md:text-5xl">{title}</h2>

@@ -20,7 +20,7 @@ export function LearningStory() {
       <SectionIntro title={t.landing.learningStoryTitle} body={t.landing.learningStoryBody} className="lg:order-2" />
       <Rise delay={0.1} className="min-w-0 lg:order-1">
         <div className="relative overflow-hidden rounded-[28px] p-3 shadow-[var(--shadow)] sm:p-6">
-          <LandingImage src="/landing/study-table.jpg" alt="" sizes="(max-width: 1024px) 100vw, 50vw" />
+          <LandingImage src="/landing/study-table.webp" alt="" />
           <div className="absolute inset-0 bg-[#1e1b4b]/25" />
           <TiltCard className="relative mt-20 grid gap-3 rounded-[22px] border border-line bg-surface/95 p-4 sm:mt-28 sm:p-5">
             {skills.map(([label, value], index) => (

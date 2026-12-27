@@ -14,7 +14,7 @@ export function ThoughtsStory() {
       <SectionIntro title={t.landing.thoughtsStoryTitle} body={t.landing.thoughtsStoryBody} className="lg:order-2" />
       <Rise delay={0.1} className="min-w-0 lg:order-1">
         <div className="relative flex min-h-[340px] flex-col justify-between gap-16 overflow-hidden rounded-[28px] p-4 shadow-[var(--shadow)] sm:min-h-[400px] sm:p-6">
-          <LandingImage src="/landing/planner-write.jpg" alt="" sizes="(max-width: 1024px) 100vw, 50vw" />
+          <LandingImage src="/landing/planner-write.webp" alt="" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b4b]/45 via-transparent to-transparent" />
           <TiltCard className="relative w-[min(85%,18rem)] rounded-2xl border border-line bg-surface/95 p-4 text-ink shadow-[var(--shadow)]">
             <p className="text-[11px] font-semibold tracking-[0.14em] text-accent uppercase">{t.landing.thoughtsCapture}</p>

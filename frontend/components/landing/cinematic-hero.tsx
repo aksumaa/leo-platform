@@ -62,7 +62,7 @@ export function CinematicHero() {
 
         <Rise delay={0.15} className="min-w-0">
           <motion.div style={{ y: stageY }} className="relative overflow-hidden rounded-[28px] p-3 shadow-[var(--shadow)] sm:rounded-[36px] sm:p-6">
-            <LandingImage src="/landing/journal-hands.jpg" alt="" priority sizes="(max-width: 1024px) 100vw, 46vw" />
+            <LandingImage src="/landing/journal-hands.webp" alt="" priority />
             <div className="absolute inset-0 bg-gradient-to-tr from-[#1e1b4b]/55 via-[#1e1b4b]/15 to-transparent" />
             <div className="relative mt-16 overflow-hidden rounded-[22px] border border-line bg-surface/95 shadow-[var(--shadow)] sm:mt-24">
               <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
