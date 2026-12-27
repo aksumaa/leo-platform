@@ -24,7 +24,7 @@ def test_groq_key_selects_groq_defaults():
     settings = make(ai_api_key=' "gsk_example" ')
     assert settings.ai_api_key == "gsk_example"
     assert settings.ai_base_url == "https://api.groq.com/openai/v1"
-    assert settings.ai_model == "llama-3.3-70b-versatile"
+    assert settings.ai_model == "openai/gpt-oss-120b"
     assert settings.transcription_url == "https://api.groq.com/openai/v1"
     assert settings.transcription_model == "whisper-large-v3-turbo"
 
@@ -64,7 +64,7 @@ def test_ai_error_reports_status_without_provider_message(configured, monkeypatc
     with pytest.raises(HTTPException) as caught:
         ai.complete([{"role": "user", "content": "hi"}])
     assert caught.value.status_code == 502
-    assert caught.value.detail == "The AI provider rejected the request (401 invalid_api_key)"
+    assert caught.value.detail == "The AI provider rejected the request (401 invalid_api_key; provider custom, key format unrecognized)"
 
 
 def test_ai_falls_back_when_model_is_missing(configured, monkeypatch):
@@ -98,3 +98,39 @@ def test_gemini_transcription(configured, monkeypatch):
     result = transcription.transcribe(transcription.AudioUpload("a.wav", "audio/wav", b"RIFF"))
     assert calls == ["https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"]
     assert (result.text, result.language) == ("Salom", "uz")
+
+
+def test_new_gemini_key_format_uses_native_api(configured, monkeypatch):
+    settings = make(ai_api_key="Bearer AQ.Example")
+    assert settings.ai_api_key == "AQ.Example"
+    assert settings.ai_model == "gemini-helium"
+    assert settings.transcription_model == "gemini-transcribe-1"
+
+    monkeypatch.setattr(configured, "ai_api_key", settings.ai_api_key)
+    monkeypatch.setattr(configured, "ai_base_url", settings.ai_base_url)
+    monkeypatch.setattr(configured, "ai_model", settings.ai_model)
+    monkeypatch.setattr(configured, "transcription_api_key", "")
+    monkeypatch.setattr(configured, "transcription_base_url", settings.transcription_base_url)
+    monkeypatch.setattr(configured, "transcription_model", settings.transcription_model)
+    calls = []
+
+    def post(url, headers, json, **kwargs):
+        calls.append((url, headers, json))
+        if "transcribe" in url:
+            parts = [{"audioTranscription": {"text": "Hello", "languageCode": "en"}}, {"audioTranscription": {"text": "there"}}]
+        else:
+            parts = [{"text": "thinking", "thought": True}, {"text": "Forty trees"}]
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]})
+
+    monkeypatch.setattr(ai.httpx, "post", post)
+    assert ai.complete([{"role": "user", "content": "hi"}]) == "Forty trees"
+    result = transcription.transcribe(transcription.AudioUpload("a.webm", "audio/webm", b"x"), "uz")
+    assert (result.text, result.language) == ("Hello there", "en")
+    assert calls[0][0] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+    assert calls[0][1] == {"x-goog-api-key": "AQ.Example"}
+    assert calls[1][2]["generationConfig"]["audioTranscriptionConfig"]["languageCodes"] == ["uz-UZ"]
+
+
+def test_model_name_selects_provider():
+    assert make(ai_api_key="sk-" + "a" * 32, ai_model="deepseek-chat").ai_base_url == "https://api.deepseek.com/v1"
+    assert make(ai_api_key="vck_example").transcription_model == "openai/whisper-1"

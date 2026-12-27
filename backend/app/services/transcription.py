@@ -12,12 +12,13 @@ import httpx
 from fastapi import HTTPException, UploadFile
 
 from app.core.config import get_settings
-from app.core.providers import provider_for_url
-from app.services.ai import provider_error_code
+from app.core.providers import GEMINI_NATIVE_URL, provider_label
+from app.services.ai import gemini_text, rejection_reason
 
 logger = logging.getLogger("leo.transcription")
 
-GEMINI_MIME = {"audio/mpeg": "audio/mp3", "audio/webm": "video/webm", "audio/mp4": "video/mp4"}
+GEMINI_MIME = {"audio/mpeg": "audio/mp3", "audio/mp4": "audio/m4a"}
+GEMINI_LANGUAGES = {"en": "en-US", "ru": "ru-RU", "uz": "uz-UZ"}
 
 SUPPORTED_LANGUAGES = ("en", "ru", "uz")
 
@@ -157,72 +158,128 @@ def _supports_verbose(model: str) -> bool:
     return "whisper" in model.lower()
 
 
-def _post(audio: AudioUpload, fields: dict[str, str], budget: float) -> httpx.Response:
-    settings = get_settings()
-    timeout = httpx.Timeout(budget, connect=min(10, budget))
+def _send(url: str, budget: float, **kwargs) -> httpx.Response:
     try:
-        return httpx.post(
-            f"{settings.transcription_url}/audio/transcriptions",
-            headers={"Authorization": f"Bearer {settings.transcription_key}"},
-            data=fields,
-            files={"file": (audio.provider_filename, audio.data, audio.content_type)},
-            timeout=timeout,
-        )
+        return httpx.post(url, timeout=httpx.Timeout(budget, connect=min(10, budget)), **kwargs)
     except httpx.TimeoutException:
         logger.warning("Transcription provider timed out")
         raise TranscriptionError(504, "provider_timeout", "The transcription provider took too long to respond") from None
     except httpx.HTTPError as exc:
         logger.warning("Transcription provider unreachable: %s", type(exc).__name__)
         raise TranscriptionError(502, "provider_unavailable", "The transcription provider could not be reached") from None
+
+
+def _post(audio: AudioUpload, fields: dict[str, str], budget: float) -> httpx.Response:
+    settings = get_settings()
+    return _send(
+        f"{settings.transcription_url}/audio/transcriptions",
+        budget,
+        headers={"Authorization": f"Bearer {settings.transcription_key}"},
+        data=fields,
+        files={"file": (audio.provider_filename, audio.data, audio.content_type)},
+    )
+
+
+def _base64(audio: AudioUpload) -> str:
+    return base64.b64encode(audio.data).decode("ascii")
 
 
 def _post_gemini(audio: AudioUpload, model: str, language: str | None, budget: float) -> httpx.Response:
     """Gemini has no /audio/transcriptions route, so transcribe through generateContent."""
     settings = get_settings()
-    base = settings.transcription_url.removesuffix("/openai")
-    hint = f" The speech is in the language with code '{language}'." if language else ""
-    prompt = (
-        "Transcribe this audio verbatim in its original language. Do not translate, summarize, or answer it."
-        f"{hint} Return JSON with 'text' (the transcript, or an empty string if there is no speech) "
-        "and 'language' (the ISO 639-1 code of the spoken language)."
-    )
     mime = GEMINI_MIME.get(audio.content_type, audio.content_type)
-    body = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio.data).decode("ascii")}},
-                ]
-            }
-        ],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
-    }
-    try:
-        response = httpx.post(
-            f"{base}/models/{model.removeprefix('models/')}:generateContent",
-            headers={"x-goog-api-key": settings.transcription_key},
-            json=body,
-            timeout=httpx.Timeout(budget, connect=min(10, budget)),
+    audio_part = {"inlineData": {"mimeType": mime, "data": _base64(audio)}}
+    dedicated = "transcribe" in model.lower()
+    if dedicated:
+        body: dict = {"contents": [{"parts": [audio_part]}]}
+        if language:
+            code = GEMINI_LANGUAGES.get(language, language)
+            body["generationConfig"] = {"audioTranscriptionConfig": {"languageCodes": [code]}}
+    else:
+        hint = f" The speech is in the language with code '{language}'." if language else ""
+        prompt = (
+            "Transcribe this audio verbatim in its original language. Do not translate, summarize, or answer it."
+            f"{hint} Return JSON with 'text' (the transcript, or an empty string if there is no speech) "
+            "and 'language' (the ISO 639-1 code of the spoken language)."
         )
-    except httpx.TimeoutException:
-        logger.warning("Transcription provider timed out")
-        raise TranscriptionError(504, "provider_timeout", "The transcription provider took too long to respond") from None
-    except httpx.HTTPError as exc:
-        logger.warning("Transcription provider unreachable: %s", type(exc).__name__)
-        raise TranscriptionError(502, "provider_unavailable", "The transcription provider could not be reached") from None
+        body = {
+            "contents": [{"parts": [{"text": prompt}, audio_part]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+    response = _send(
+        f"{GEMINI_NATIVE_URL}/models/{model.removeprefix('models/')}:generateContent",
+        budget,
+        headers={"x-goog-api-key": settings.transcription_key},
+        json=body,
+    )
     if response.status_code >= 400:
         return response
     try:
-        parts = response.json()["candidates"][0]["content"]["parts"]
-        raw = "".join(part.get("text", "") for part in parts if not part.get("thought"))
-        result = json.loads(raw)
-        if isinstance(result, list) and result:
-            result = result[0]
-        payload = {"text": result.get("text", ""), "language": result.get("language")}
+        data = response.json()
+        if dedicated:
+            candidates = data.get("candidates") or [{}]
+            parts = (candidates[0].get("content") or {}).get("parts") or []
+            chunks, detected = [], None
+            for part in parts:
+                info = part.get("audioTranscription") or {}
+                chunk = (info.get("text") or part.get("text") or "").strip()
+                if chunk:
+                    chunks.append(chunk)
+                detected = detected or info.get("languageCode")
+            payload = {"text": " ".join(chunks), "language": detected}
+        else:
+            result = json.loads(gemini_text(data))
+            if isinstance(result, list) and result:
+                result = result[0]
+            payload = {"text": result.get("text", ""), "language": result.get("language")}
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise TranscriptionError(502, "provider_error", "The transcription provider returned an unexpected response") from None
     return httpx.Response(200, json=payload)
+
+
+def _post_openrouter(audio: AudioUpload, model: str, language: str | None, budget: float) -> httpx.Response:
+    settings = get_settings()
+    body: dict = {
+        "model": model,
+        "input_audio": {"data": _base64(audio), "format": AUDIO_FORMATS[audio.content_type].lstrip(".")},
+    }
+    if language:
+        body["language"] = language
+    return _send(
+        f"{settings.transcription_url}/audio/transcriptions",
+        budget,
+        headers={"Authorization": f"Bearer {settings.transcription_key}"},
+        json=body,
+    )
+
+
+def _post_vercel(audio: AudioUpload, model: str, language: str | None, budget: float) -> httpx.Response:
+    settings = get_settings()
+    body: dict = {"audio": _base64(audio), "mediaType": audio.content_type}
+    if language and model.startswith("openai/"):
+        body["providerOptions"] = {"openai": {"language": language}}
+    response = _send(
+        "https://ai-gateway.vercel.sh/v4/ai/transcription-model",
+        budget,
+        headers={
+            "Authorization": f"Bearer {settings.transcription_key}",
+            "ai-gateway-protocol-version": "0.0.1",
+            "ai-transcription-model-specification-version": "4",
+            "ai-model-id": model,
+        },
+        json=body,
+    )
+    if response.status_code >= 400:
+        return response
+    try:
+        data = response.json()
+        payload = {"text": data.get("text", ""), "language": data.get("language"), "duration": data.get("durationInSeconds")}
+    except (ValueError, AttributeError):
+        raise TranscriptionError(502, "provider_error", "The transcription provider returned an unexpected response") from None
+    return httpx.Response(200, json=payload)
+
+
+NATIVE_TRANSCRIBERS = {"gemini": _post_gemini, "openrouter": _post_openrouter, "vercel": _post_vercel}
 
 
 def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
@@ -231,9 +288,9 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
         raise TranscriptionError(503, "not_configured", "Speech-to-text is not configured on this server")
 
     model = settings.transcription_model.strip() or "whisper-1"
-    provider = provider_for_url(settings.transcription_url)
-    if provider and provider.name == "gemini":
-        return _parse(_post_gemini(audio, model, language, max(1.0, settings.transcription_timeout_seconds)), language)
+    native = NATIVE_TRANSCRIBERS.get(provider_label(settings.transcription_url))
+    if native:
+        return _parse(native(audio, model, language, max(1.0, settings.transcription_timeout_seconds)), language)
     fields = {"model": model, "response_format": "verbose_json" if _supports_verbose(model) else "json"}
     if language:
         fields["language"] = language
@@ -252,7 +309,8 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
 def _parse(response: httpx.Response, language: str | None) -> Transcript:
     status = response.status_code
     if status >= 400:
-        reason = f"{status} {provider_error_code(response)}".strip()
+        settings = get_settings()
+        reason = rejection_reason(response, settings.transcription_url, settings.transcription_key)
         logger.warning("Transcription provider returned status %s", reason)
         if status == 429:
             retry_after = response.headers.get("retry-after", "60")
