@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Bell,
   BookOpen,
@@ -51,7 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeSidebar,
+    () => window.localStorage.getItem("leo.sidebar") === "collapsed",
+    () => false,
+  );
   const [query, setQuery] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -60,11 +64,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem("leo.sidebar");
-    if (stored === "collapsed") setCollapsed(true);
-  }, []);
 
   useEffect(() => {
     if (!ready || sessionError) return;
@@ -142,11 +141,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   function toggleCollapsed() {
-    setCollapsed((value) => {
-      const next = !value;
-      window.localStorage.setItem("leo.sidebar", next ? "collapsed" : "open");
-      return next;
-    });
+    window.localStorage.setItem("leo.sidebar", collapsed ? "open" : "collapsed");
+    window.dispatchEvent(new Event("leo:sidebar"));
   }
 
   return (
@@ -428,4 +424,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
     </div>
   );
+}
+
+function subscribeSidebar(onChange: () => void) {
+  window.addEventListener("leo:sidebar", onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener("leo:sidebar", onChange);
+    window.removeEventListener("storage", onChange);
+  };
 }

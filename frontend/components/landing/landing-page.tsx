@@ -1,31 +1,50 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
-import { Logo } from "@/components/brand/logo";
+import { BookOpen, Library, Lightbulb, Menu, Moon, Search, Sparkles, Sprout, Sun, X } from "lucide-react";
 import { AiStory } from "@/components/landing/ai-story";
 import { BookStory } from "@/components/landing/book-story";
 import { CinematicHero } from "@/components/landing/cinematic-hero";
 import { FinalCta } from "@/components/landing/final-cta";
+import { KeepShowcase } from "@/components/landing/keep-showcase";
 import { KnowledgeGraph } from "@/components/landing/knowledge-graph";
+import { LanguageSwitcher } from "@/components/landing/language-switcher";
 import { LearningStory } from "@/components/landing/learning-story";
 import { LibrariesStory } from "@/components/landing/libraries-story";
 import { PrivacyStory } from "@/components/landing/privacy-story";
 import { ScrollProgress } from "@/components/landing/scroll-progress";
 import { SearchStory } from "@/components/landing/search-story";
 import { SecondBrain } from "@/components/landing/second-brain";
+import { Rise, Section, SectionIntro, TiltCard } from "@/components/landing/section";
 import { ThoughtsStory } from "@/components/landing/thoughts-story";
-import { PreferenceControls } from "@/components/layout/preference-controls";
-import { Reveal } from "@/components/motion/reveal";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 
+function Brand({ preload = false }: { preload?: boolean }) {
+  return (
+    <Link href="/" className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2" aria-label="LEO — Learn. Organize. Grow.">
+      <Image
+        src="/leo-logo/logo-mark.png"
+        alt=""
+        width={44}
+        height={44}
+        preload={preload}
+        className="leo-mark -m-0.5 size-10 shrink-0 sm:size-11"
+      />
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="wordmark text-lg leading-none sm:text-xl">LEO</span>
+        <span className="text-[10px] leading-none font-medium whitespace-nowrap text-muted sm:text-[11px]">Learn. Organize. Grow.</span>
+      </span>
+    </Link>
+  );
+}
+
 export function LandingPage() {
-  const { t } = useApp();
+  const { t, theme, setTheme } = useApp();
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [productOpen, setProductOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
@@ -35,119 +54,120 @@ export function LandingPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const features = [
-    { id: "second-brain", title: t.landing.featureCapture },
-    { id: "assistant", title: t.landing.featureAi },
-    { id: "books", title: t.nav.books },
-    { id: "libraries", title: t.landing.featureOrganize },
-    { id: "learning", title: t.landing.featureLearn },
-    { id: "search", title: t.nav.search },
-    { id: "connected", title: t.landing.connectedTitle },
-    { id: "privacy", title: t.landing.privacyTitle },
-  ];
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+
+  const links = [
+    ["#ecosystem", t.nav.features],
+    ["#books", t.nav.books],
+    ["#learning", t.nav.learning],
+    ["#pricing", t.nav.pricing],
+    ["#faq", t.nav.faq],
+  ] as const;
 
   const faqs = [
     [t.landing.faq1q, t.landing.faq1a],
     [t.landing.faq2q, t.landing.faq2a],
     [t.landing.faq3q, t.landing.faq3a],
     [t.landing.faq4q, t.landing.faq4a],
-    [t.landing.faq5q, t.landing.faq5a],
   ];
 
   const ecosystem = [
-    [t.landing.ecosystemRemember, "#second-brain"],
-    [t.landing.ecosystemOrganize, "#libraries"],
-    [t.landing.ecosystemAsk, "#assistant"],
-    [t.landing.ecosystemWrite, "#books"],
-    [t.landing.ecosystemLearn, "#learning"],
-    [t.landing.ecosystemFind, "#search"],
-  ] as const;
+    { label: t.landing.ecosystemRemember, href: "#second-brain", icon: Lightbulb },
+    { label: t.landing.ecosystemOrganize, href: "#libraries", icon: Library },
+    { label: t.landing.ecosystemAsk, href: "#assistant", icon: Sparkles },
+    { label: t.landing.ecosystemWrite, href: "#books", icon: BookOpen },
+    { label: t.landing.ecosystemLearn, href: "#learning", icon: Sprout },
+    { label: t.landing.ecosystemFind, href: "#search", icon: Search },
+  ];
 
   return (
-    <div className="min-h-screen">
+    <div className="landing-root min-h-screen">
       <ScrollProgress />
       <a href="#second-brain" className="skip-link">
-        {t.landing.exploreFeatures}
+        {t.landing.exploreCta}
       </a>
-      <header className={`sticky top-0 z-40 transition ${scrolled ? "glass" : "bg-transparent"}`}>
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4">
-          <Logo />
-          <nav className="hidden items-center gap-6 text-sm text-muted lg:flex">
-            <div className="relative">
-              <button type="button" onClick={() => setProductOpen((value) => !value)} className="hover:text-ink">
-                {t.nav.product}
-              </button>
-              {productOpen ? (
-                <div className="glass absolute left-0 mt-3 w-64 rounded-2xl p-2">
-                  {features.map((feature) => (
-                    <a
-                      key={feature.id}
-                      href={`#${feature.id}`}
-                      className="block rounded-xl px-3 py-2 hover:bg-accent-soft"
-                      onClick={() => setProductOpen(false)}
-                    >
-                      {feature.title}
-                    </a>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <a href="#ecosystem" className="hover:text-ink">{t.nav.features}</a>
-            <a href="#learning" className="hover:text-ink">{t.nav.learning}</a>
-            <a href="#pricing" className="hover:text-ink">{t.nav.pricing}</a>
-            <a href="#privacy" className="hover:text-ink">{t.nav.about}</a>
-            <Link href="/colors" className="hover:text-ink">{t.landing.colors}</Link>
+      <header className={`sticky top-0 z-40 border-b ${scrolled || menu ? "border-line bg-bg/90 backdrop-blur-lg" : "border-transparent bg-transparent"}`}>
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:px-5">
+          <Brand preload />
+          <nav aria-label={t.landing.mainNav} className="hidden items-center gap-5 text-sm text-muted lg:flex">
+            {links.map(([href, label]) => (
+              <a key={href} href={href} className="whitespace-nowrap hover:text-ink">
+                {label}
+              </a>
+            ))}
           </nav>
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:block">
-              <PreferenceControls />
-            </div>
-            <Link href="/login" className="hidden text-sm lg:inline">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <LanguageSwitcher />
+            <button
+              type="button"
+              aria-label={theme === "light" ? t.app.dark : t.app.light}
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              className="grid size-8 place-items-center rounded-full border border-line bg-surface text-ink"
+            >
+              {theme === "light" ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
+            </button>
+            <Link href="/login" className="hidden text-sm whitespace-nowrap lg:inline">
               {t.nav.login}
             </Link>
-            <Link href="/signup" className="hidden sm:inline-flex">
+            <Link href="/signup" className="hidden whitespace-nowrap sm:inline-flex">
               <Button>{t.nav.signup}</Button>
             </Link>
-            <button type="button" className="lg:hidden" onClick={() => setMenu((value) => !value)} aria-label={menu ? "Close menu" : "Open menu"}>
-              {menu ? <X size={20} /> : <Menu size={20} />}
+            <button
+              type="button"
+              className="grid size-8 place-items-center text-ink lg:hidden"
+              onClick={() => setMenu((value) => !value)}
+              aria-expanded={menu}
+              aria-label={menu ? t.landing.closeMenu : t.landing.openMenu}
+            >
+              {menu ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
             </button>
           </div>
         </div>
         {menu ? (
-          <div className="glass mx-4 mb-4 grid gap-2 rounded-3xl p-4 lg:hidden">
-            <a href="#ecosystem" onClick={() => setMenu(false)}>{t.nav.features}</a>
-            <a href="#learning" onClick={() => setMenu(false)}>{t.nav.learning}</a>
-            <a href="#pricing" onClick={() => setMenu(false)}>{t.nav.pricing}</a>
-            <a href="#privacy" onClick={() => setMenu(false)}>{t.nav.about}</a>
-            <Link href="/colors" onClick={() => setMenu(false)}>{t.landing.colors}</Link>
-            <PreferenceControls />
-            <Link href="/login">{t.nav.login}</Link>
-            <Link href="/signup">
+          <nav aria-label={t.landing.mainNav} className="mx-3 mb-3 grid gap-1 rounded-3xl border border-line bg-surface p-3 text-ink shadow-[var(--shadow)] lg:hidden">
+            {links.map(([href, label]) => (
+              <a key={href} href={href} className="rounded-xl px-3 py-2 hover:bg-accent-soft" onClick={() => setMenu(false)}>
+                {label}
+              </a>
+            ))}
+            <Link href="/login" className="rounded-xl px-3 py-2 hover:bg-accent-soft">
+              {t.nav.login}
+            </Link>
+            <Link href="/signup" className="mt-1">
               <Button className="w-full">{t.nav.signup}</Button>
             </Link>
-          </div>
+          </nav>
         ) : null}
       </header>
 
       <main>
         <CinematicHero />
+        <KeepShowcase />
 
-        <section id="ecosystem" className="landing-section mx-auto w-full max-w-6xl px-5 py-10">
-          <Reveal>
-            <p className="text-xs font-medium tracking-[0.18em] text-accent uppercase">{t.tagline}</p>
-            <h2 className="display mt-3 max-w-3xl text-3xl text-navy md:text-4xl">{t.landing.aboutTitle}</h2>
-            <p className="mt-4 max-w-2xl text-muted">{t.landing.aboutBody}</p>
-          </Reveal>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {ecosystem.map(([label, href], index) => (
-              <Reveal key={label} delay={index * 0.04}>
-                <a href={href} className="block rounded-2xl border border-line bg-surface px-4 py-4 text-sm font-medium transition hover:-translate-y-0.5 hover:border-accent">
-                  {label}
-                </a>
-              </Reveal>
+        <Section id="ecosystem" split={false}>
+          <SectionIntro title={t.landing.aboutTitle} body={t.landing.aboutBody} />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {ecosystem.map(({ label, href, icon: Icon }, index) => (
+              <Rise key={href} delay={index * 0.04}>
+                <TiltCard className="h-full">
+                  <a href={href} className="flex h-full items-center gap-2.5 rounded-2xl border border-line bg-surface p-3 text-sm font-medium hover:border-accent sm:gap-3 sm:px-4 sm:py-4">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 text-ink">{label}</span>
+                  </a>
+                </TiltCard>
+              </Rise>
             ))}
           </div>
-        </section>
+        </Section>
 
         <SecondBrain />
         <ThoughtsStory />
@@ -159,30 +179,48 @@ export function LandingPage() {
         <KnowledgeGraph />
         <PrivacyStory />
 
-        <section id="pricing" className="landing-section mx-auto grid w-full max-w-6xl gap-6 px-5 py-16">
-          <Reveal>
-            <h2 className="display text-4xl text-navy">{t.landing.pricingTitle}</h2>
-            <p className="mt-3 text-muted">{t.landing.pricingBody}</p>
-          </Reveal>
+        <Section id="pricing" split={false}>
+          <SectionIntro title={t.landing.pricingTitle} body={t.landing.pricingBody} />
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="panel p-8">
-              <p className="text-sm text-muted">{t.landing.free}</p>
-              <p className="display mt-2 text-4xl">{t.landing.freePrice}</p>
-              <p className="mt-4 text-muted">{t.landing.freeBody}</p>
-              <Link href="/signup" className="mt-6 inline-block">
-                <Button>{t.landing.primaryCta}</Button>
-              </Link>
-            </div>
-            <div className="panel p-8">
-              <p className="text-sm text-muted">{t.landing.pro}</p>
-              <p className="display mt-2 text-4xl">{t.landing.proPrice}</p>
-              <p className="mt-4 text-muted">{t.landing.proBody}</p>
-              <Link href="/signup" className="mt-6 inline-block">
-                <Button variant="secondary">{t.nav.signup}</Button>
-              </Link>
-            </div>
+            <Rise>
+              <TiltCard className="panel h-full p-6 sm:p-8">
+                <p className="text-sm text-muted">{t.landing.free}</p>
+                <p className="display mt-2 text-4xl text-ink">{t.landing.freePrice}</p>
+                <p className="mt-3 text-muted">{t.landing.freeBody}</p>
+                <Link href="/signup" className="mt-6 inline-block">
+                  <Button>{t.landing.primaryCta}</Button>
+                </Link>
+              </TiltCard>
+            </Rise>
+            <Rise delay={0.08}>
+              <TiltCard className="panel h-full p-6 sm:p-8">
+                <p className="text-sm text-muted">{t.landing.pro}</p>
+                <p className="display mt-2 text-4xl text-ink">{t.landing.proPrice}</p>
+                <p className="mt-3 text-muted">{t.landing.proBody}</p>
+              </TiltCard>
+            </Rise>
           </div>
-        </section>
+        </Section>
+
+        <Section id="faq" className="lg:items-start">
+          <SectionIntro title={t.landing.faqTitle} body={t.landing.faqBody} />
+          <Rise delay={0.08} className="grid min-w-0 gap-3">
+            {faqs.map(([question, answer], index) => (
+              <div key={question} className="panel">
+                <button
+                  type="button"
+                  aria-expanded={openFaq === index}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-ink"
+                  onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                >
+                  <span className="text-sm font-medium sm:text-base">{question}</span>
+                  <span aria-hidden="true" className="text-muted">{openFaq === index ? "–" : "+"}</span>
+                </button>
+                {openFaq === index ? <p className="px-5 pb-4 text-sm leading-6 text-muted">{answer}</p> : null}
+              </div>
+            ))}
+          </Rise>
+        </Section>
 
         <FinalCta
           title={t.landing.finalTitle}
@@ -190,33 +228,12 @@ export function LandingPage() {
           primary={t.landing.primaryCta}
           secondary={t.landing.exploreLeo}
         />
-
-        <section id="faq" className="landing-section mx-auto grid w-full max-w-6xl gap-4 px-5 pb-20">
-          <h2 className="display text-4xl text-navy">{t.landing.faqTitle}</h2>
-          {faqs.map(([question, answer], index) => (
-            <button
-              key={question}
-              type="button"
-              className="panel px-5 py-4 text-left"
-              onClick={() => setOpenFaq(openFaq === index ? null : index)}
-            >
-              <div className="flex items-center justify-between gap-4">
-                <span className="font-medium">{question}</span>
-                <span className="text-muted">{openFaq === index ? "–" : "+"}</span>
-              </div>
-              {openFaq === index ? <p className="mt-3 text-sm leading-6 text-muted">{answer}</p> : null}
-            </button>
-          ))}
-        </section>
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-muted md:flex-row md:items-center md:justify-between">
-          <Logo />
-          <div className="flex flex-wrap items-center gap-4">
-            <Link href="/colors" className="hover:text-ink">{t.landing.colors}</Link>
-            <p>{t.landing.footer}</p>
-          </div>
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-muted md:flex-row md:items-center md:justify-between">
+          <Brand />
+          <p>{t.landing.footer}</p>
         </div>
       </footer>
     </div>

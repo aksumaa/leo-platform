@@ -28,23 +28,24 @@ export default function OnboardingPage() {
   const [retry, setRetry] = useState<(() => void) | null>(null);
   const [pending, setPending] = useState<"next" | "back" | "skip" | "finish" | null>(null);
   const inFlight = useRef(false);
-  const restoredFor = useRef<string | null>(null);
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!ready || sessionError) return;
     if (!user) router.replace("/login");
     else if (user.onboardingComplete) router.replace("/dashboard");
-    else if (restoredFor.current !== user.id) {
-      restoredFor.current = user.id;
-      setStep(user.onboardingStep || 1);
-      const prefs = user.onboardingPreferences;
-      if (Array.isArray(prefs.uses)) setUses(prefs.uses.filter((item): item is string => typeof item === "string"));
-      if (Array.isArray(prefs.libraries)) {
-        setLibraries(prefs.libraries.filter((item): item is string => typeof item === "string"));
-      }
-      if (prefs.density === "compact" || prefs.density === "comfortable") setDensity(prefs.density);
-    }
   }, [ready, user, router, sessionError]);
+
+  if (ready && !sessionError && user && !user.onboardingComplete && restoredFor !== user.id) {
+    setRestoredFor(user.id);
+    setStep(user.onboardingStep || 1);
+    const prefs = user.onboardingPreferences;
+    if (Array.isArray(prefs.uses)) setUses(prefs.uses.filter((item): item is string => typeof item === "string"));
+    if (Array.isArray(prefs.libraries)) {
+      setLibraries(prefs.libraries.filter((item): item is string => typeof item === "string"));
+    }
+    if (prefs.density === "compact" || prefs.density === "comfortable") setDensity(prefs.density);
+  }
 
   const preferences = useMemo(
     () => ({ uses, libraries, density }),

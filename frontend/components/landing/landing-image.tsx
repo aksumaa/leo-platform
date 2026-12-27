@@ -18,8 +18,8 @@ export function LandingImage({
       src={src}
       alt={alt}
       fill
-      priority={priority}
-      loading={priority ? "eager" : "lazy"}
+      preload={priority}
+      loading={priority ? undefined : "lazy"}
       sizes={sizes}
       className={`object-cover ${className}`}
     />
