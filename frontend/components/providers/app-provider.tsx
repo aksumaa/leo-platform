@@ -86,8 +86,20 @@ interface ApiThought {
   is_favorite: boolean;
   url: string | null;
   tags: string[];
+  detected_language?: string | null;
+  source_filename?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface VoiceNoteInput {
+  title: string;
+  content: string;
+  libraryId?: string;
+  newLibraryName?: string;
+  detectedLanguage?: string | null;
+  sourceFilename: string;
+  audio?: File;
 }
 
 interface ApiVocab {
@@ -194,6 +206,7 @@ interface AppContextValue {
   deleteLibrary: (id: string) => Promise<void>;
   openLibrary: (id: string) => Promise<void>;
   createNote: (input: Partial<Note> & { libraryId?: string; content: string; type?: NoteType; file?: File }) => Promise<Note>;
+  createVoiceNote: (input: VoiceNoteInput, onUploadProgress?: (progress: number) => void) => Promise<Note>;
   updateNote: (id: string, patch: Partial<Note> & { file?: File }) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
   addVocab: (input: { word: string; translation: string; example: string; topic: string }) => Promise<void>;
@@ -259,6 +272,8 @@ function mapNote(item: ApiThought): Note {
     type: (item.content_type as NoteType) || "note",
     tags: item.tags,
     url: item.url ?? undefined,
+    detectedLanguage: item.detected_language ?? undefined,
+    sourceFilename: item.source_filename ?? undefined,
     favorite: item.is_favorite,
     createdAt: item.created_at,
     updatedAt: item.updated_at,
@@ -786,6 +801,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setNotes((current) => [note, ...current]);
       return note;
     },
+    createVoiceNote: async (input, onUploadProgress) => {
+      const form = new FormData();
+      form.append("title", input.title);
+      form.append("content", input.content);
+      form.append("source_filename", input.sourceFilename);
+      if (input.newLibraryName) form.append("new_library_name", input.newLibraryName);
+      else if (input.libraryId) form.append("library_id", input.libraryId);
+      if (input.detectedLanguage) form.append("detected_language", input.detectedLanguage);
+      if (input.audio) form.append("file", input.audio);
+      const created = await apiFetch<ApiThought>("/api/thoughts/voice", {
+        ...LOCAL,
+        method: "POST",
+        body: form,
+        onUploadProgress,
+      });
+      const note = mapNote(created);
+      // The note is saved; related rows load on the next refresh if these requests fail.
+      const [library, document] = await Promise.all([
+        input.newLibraryName && created.library_id
+          ? apiFetch<ApiLibrary[]>("/api/libraries", SILENT).catch(() => null)
+          : null,
+        created.document_id ? apiFetch<ApiDocument>(`/api/documents/${created.document_id}`, SILENT).catch(() => null) : null,
+      ]);
+      const newLibrary = library?.find((item) => item.id === created.library_id);
+      if (newLibrary) setLibraries((current) => [mapLibrary(newLibrary), ...current.filter((item) => item.id !== newLibrary.id)]);
+      if (document) setDocuments((current) => [mapDocument(document), ...current]);
+      setNotes((current) => [note, ...current]);
+      return note;
+    },
     updateNote: async (id, patch) => {
       const onRetry = currentRetryAction();
       let documentId = patch.documentId;
@@ -817,7 +861,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     deleteNote: async (id) => {
       await apiFetch(`/api/thoughts/${id}`, { method: "DELETE" });
+      const removed = notes.find((item) => item.id === id);
       setNotes((current) => current.filter((item) => item.id !== id));
+      if (removed?.sourceFilename && removed.documentId) {
+        void apiFetch<ApiDocument[]>("/api/documents", SILENT)
+          .then((rows) => setDocuments(rows.map(mapDocument)))
+          .catch(() => undefined);
+      }
     },
     addVocab: async ({ word, translation, example, topic }) => {
       const created = await apiFetch<ApiVocab>("/api/vocabulary", {

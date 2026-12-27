@@ -1,3 +1,4 @@
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -84,7 +85,11 @@ def download_document(
     return Response(
         content=data,
         media_type=document.file_type,
-        headers={"Content-Disposition": f'inline; filename="{document.original_filename}"'},
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(document.original_filename, safe='')}",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

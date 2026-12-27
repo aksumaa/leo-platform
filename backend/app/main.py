@@ -8,6 +8,7 @@ from sqlalchemy.exc import OperationalError
 from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, thoughts, voice
 from app.core.config import get_settings
 from app.core.redis import get_redis
+from app.services.transcription import TranscriptionError
 
 settings = get_settings()
 logger = logging.getLogger("leo")
@@ -18,12 +19,40 @@ app = FastAPI(
     description="Personal knowledge and learning backend for LEO.",
 )
 
+VOICE_UPLOAD_PATHS = ("/transcriptions", "/thoughts/voice")
+MULTIPART_OVERHEAD_BYTES = 512 * 1024
+
+
+class VoiceUploadLimit:
+    """Reject oversized audio uploads before the multipart body is read."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope["method"] == "POST" and scope["path"].rstrip("/").endswith(VOICE_UPLOAD_PATHS):
+            length = dict(scope["headers"]).get(b"content-length", b"")
+            limit = get_settings().transcription_limit_bytes
+            if length.isdigit() and int(length) > limit + MULTIPART_OVERHEAD_BYTES:
+                response = JSONResponse(
+                    status_code=413,
+                    content={"detail": f"Audio must be {limit // (1024 * 1024)} MB or smaller", "code": "file_too_large"},
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(VoiceUploadLimit)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 prefix = settings.api_prefix
@@ -64,6 +93,11 @@ def on_startup() -> None:
 def database_unavailable(_request: Request, exc: OperationalError) -> JSONResponse:
     logger.error("Database request failed: %s", type(exc.orig).__name__)
     return JSONResponse(status_code=503, content={"detail": "The database is temporarily unavailable. Try again."})
+
+
+@app.exception_handler(TranscriptionError)
+def transcription_error(_request: Request, exc: TranscriptionError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}, headers=exc.headers)
 
 
 @app.get("/api/health")

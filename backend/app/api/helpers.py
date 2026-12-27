@@ -61,6 +61,8 @@ def thought_out(thought: Thought) -> dict:
         "is_favorite": thought.is_favorite,
         "url": thought.url,
         "tags": [tag.name for tag in thought.tags],
+        "detected_language": thought.detected_language,
+        "source_filename": thought.source_filename,
         "created_at": thought.created_at,
         "updated_at": thought.updated_at,
     }

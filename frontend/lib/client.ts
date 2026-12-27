@@ -16,10 +16,14 @@ const REMEMBER_KEY = "leo.remember";
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
+  retryAfter?: number;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -88,6 +92,8 @@ export interface ApiRequestInit extends RequestInit {
   timeoutMs?: number;
   timeoutHandling?: TimeoutHandling;
   onRetry?: RetryAction;
+  /** Called with the uploaded share of the request body, from 0 to 1. */
+  onUploadProgress?: (progress: number) => void;
 }
 
 /** Returns false when the original control is gone and the page should reload instead. */
@@ -144,15 +150,52 @@ function timeoutFor(path: string, init: RequestInit): number {
   return LONG_REQUEST.test(path) ? LONG_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 }
 
-async function parseError(response: Response): Promise<string> {
+async function parseError(response: Response): Promise<ApiError> {
+  let message = response.statusText || "Request failed";
+  let code: string | undefined;
   try {
-    const body = (await response.json()) as { detail?: string | { msg?: string }[] };
-    if (typeof body.detail === "string") return body.detail;
-    if (Array.isArray(body.detail) && body.detail[0]?.msg) return body.detail[0].msg;
+    const body = (await response.json()) as { detail?: string | { msg?: string }[]; code?: string };
+    if (typeof body.detail === "string") message = body.detail;
+    else if (Array.isArray(body.detail) && body.detail[0]?.msg) message = body.detail[0].msg;
+    if (typeof body.code === "string") code = body.code;
   } catch {
     // Fall through to status text.
   }
-  return response.statusText || "Request failed";
+  const retryAfter = Number(response.headers.get("Retry-After"));
+  return new ApiError(response.status, message, code, retryAfter > 0 ? retryAfter : undefined);
+}
+
+/** fetch cannot report upload progress, so uploads that need it go through XMLHttpRequest. */
+function uploadWithProgress(url: string, init: RequestInit, onProgress: (progress: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const signal = init.signal;
+    const abort = () => xhr.abort();
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    xhr.open(init.method ?? "POST", url);
+    new Headers(init.headers).forEach((value, key) => xhr.setRequestHeader(key, value));
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+    };
+    xhr.upload.onload = () => onProgress(1);
+    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+    xhr.onload = () => {
+      const headers = new Headers();
+      for (const line of xhr.getAllResponseHeaders().trim().split(/\r?\n/)) {
+        const index = line.indexOf(":");
+        if (index > 0) headers.append(line.slice(0, index).trim(), line.slice(index + 1).trim());
+      }
+      const empty = xhr.status === 204 || xhr.status === 205 || xhr.status === 304;
+      resolve(new Response(empty ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
+    };
+    xhr.onerror = () => reject(new TypeError("Failed to fetch"));
+    xhr.onabort = () => reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    xhr.send(init.body as XMLHttpRequestBodyInit);
+  });
 }
 
 type Outcome<T> = { unauthorized: true; message: string } | { unauthorized: false; value: T };
@@ -162,6 +205,7 @@ async function send<T>(
   init: RequestInit,
   timeoutMs: number,
   read: (response: Response) => Promise<T>,
+  onUploadProgress?: (progress: number) => void,
 ): Promise<Outcome<T>> {
   const controller = new AbortController();
   const callerSignal = init.signal;
@@ -178,9 +222,12 @@ async function send<T>(
   });
 
   const work = (async (): Promise<Outcome<T>> => {
-    const response = await fetch(`${API_URL}${path}`, { ...init, signal: controller.signal });
-    if (response.status === 401) return { unauthorized: true, message: await parseError(response) };
-    if (!response.ok) throw new ApiError(response.status, await parseError(response));
+    const requestInit = { ...init, signal: controller.signal };
+    const response = onUploadProgress
+      ? await uploadWithProgress(`${API_URL}${path}`, requestInit, onUploadProgress)
+      : await fetch(`${API_URL}${path}`, requestInit);
+    if (response.status === 401) return { unauthorized: true, message: (await parseError(response)).message };
+    if (!response.ok) throw await parseError(response);
     return { unauthorized: false, value: await read(response) };
   })();
   // The aborted request settles after the deadline; its rejection is expected.
@@ -241,7 +288,7 @@ async function request<T>(
   retryAuth: boolean,
   read: (response: Response) => Promise<T>,
 ): Promise<T> {
-  const { timeoutMs: requestedTimeout, timeoutHandling = "notify", onRetry, ...requestInit } = init;
+  const { timeoutMs: requestedTimeout, timeoutHandling = "notify", onRetry, onUploadProgress, ...requestInit } = init;
   const replay = onRetry ?? activation;
   const timeoutMs = requestedTimeout ?? timeoutFor(path, requestInit);
 
@@ -252,7 +299,7 @@ async function request<T>(
     if (requestInit.body && !(requestInit.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    return send(path, { ...requestInit, headers }, timeoutMs, read);
+    return send(path, { ...requestInit, headers }, timeoutMs, read, onUploadProgress);
   };
 
   try {

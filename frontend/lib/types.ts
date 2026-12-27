@@ -51,6 +51,8 @@ export interface Note {
   fileName?: string;
   fileDataUrl?: string;
   mimeType?: string;
+  detectedLanguage?: string;
+  sourceFilename?: string;
   favorite: boolean;
   createdAt: string;
   updatedAt: string;
