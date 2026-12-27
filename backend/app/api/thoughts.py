@@ -8,10 +8,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.helpers import (
     ensure_library_links,
+    get_collection_for,
+    get_library_for,
     get_owned_document,
-    get_owned_thought,
+    get_thought_for,
     sync_tags,
     thought_out,
+    visible_thought,
 )
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -20,6 +23,7 @@ from app.deps import get_current_user
 from app.models import BookMaterial, Document, Library, Tag, Thought, User
 from app.schemas import Page, ThoughtCreate, ThoughtOut, ThoughtUpdate
 from app.services.embeddings import embed_text
+from app.services.permissions import DELETE, EDIT, access_scope, can_access
 from app.services.storage import delete_bytes, store_bytes
 from app.services.transcription import TranscriptionError, normalize_language, read_audio, safe_filename
 
@@ -191,7 +195,15 @@ def list_thoughts(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    query = db.query(Thought).options(selectinload(Thought.tags)).filter(Thought.user_id == user.id)
+    query = db.query(Thought).options(selectinload(Thought.tags))
+    if library_id or collection_id:
+        if library_id:
+            get_library_for(db, user, library_id)
+        if collection_id:
+            collection = get_collection_for(db, user, collection_id)
+            query = query.filter(Thought.library_id == collection.library_id)
+    else:
+        query = query.filter(access_scope(user, Thought))
     if q:
         like = f"%{q.strip()}%"
         query = query.filter(or_(Thought.title.ilike(like), Thought.content.ilike(like)))
@@ -212,7 +224,7 @@ def list_thoughts(
         .limit(page_size)
         .all()
     )
-    return {"items": [thought_out(item) for item in items], "total": total, "page": page, "page_size": page_size}
+    return {"items": [visible_thought(db, user, item) for item in items if can_access(db, user, item)], "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/{thought_id}", response_model=ThoughtOut)
@@ -221,8 +233,8 @@ def get_thought(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    thought = get_owned_thought(db, user, thought_id)
-    return thought_out(thought)
+    thought = get_thought_for(db, user, thought_id)
+    return visible_thought(db, user, thought)
 
 
 @router.put("/{thought_id}", response_model=ThoughtOut)
@@ -232,13 +244,14 @@ def update_thought(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    thought = get_owned_thought(db, user, thought_id)
+    thought = get_thought_for(db, user, thought_id, EDIT)
     data = payload.model_dump(exclude_unset=True)
     tags = data.pop("tags", None)
     if "library_id" in data or "collection_id" in data:
         library_id = data.get("library_id", thought.library_id)
         collection_id = data.get("collection_id", thought.collection_id)
-        library_id, collection_id = ensure_library_links(db, user, library_id, collection_id)
+        if (library_id, collection_id) != (thought.library_id, thought.collection_id):
+            library_id, collection_id = ensure_library_links(db, user, library_id, collection_id)
         thought.library_id = library_id
         thought.collection_id = collection_id
         data.pop("library_id", None)
@@ -262,10 +275,16 @@ def delete_thought(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
-    thought = get_owned_thought(db, user, thought_id)
+    thought = get_thought_for(db, user, thought_id, DELETE)
+    author_id = thought.user_id
     storage_key = None
     document = thought.document if thought.source_filename else None
-    if document is not None and document.user_id == user.id and document.file_type.startswith("audio/"):
+    if (
+        document is not None
+        and document.user_id == author_id
+        and can_access(db, user, document, DELETE)
+        and document.file_type.startswith("audio/")
+    ):
         shared = db.query(Thought).filter(Thought.document_id == document.id, Thought.id != thought.id).count()
         in_books = db.query(BookMaterial).filter(BookMaterial.document_id == document.id).count()
         if not shared and not in_books:
@@ -274,4 +293,4 @@ def delete_thought(
     db.delete(thought)
     db.commit()
     _discard_audio(storage_key)
-    cache_delete_prefix(f"thoughts:{user.id}:")
+    cache_delete_prefix(f"thoughts:{author_id}:")

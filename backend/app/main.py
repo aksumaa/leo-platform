@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, telegram, thoughts, voice
+from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, thoughts, voice
 from app.core.config import get_settings
 from app.core.redis import get_redis
 from app.services.transcription import TranscriptionError
@@ -59,6 +59,7 @@ prefix = settings.api_prefix
 app.include_router(auth.router, prefix=prefix)
 app.include_router(thoughts.router, prefix=prefix)
 app.include_router(libraries.router, prefix=prefix)
+app.include_router(sharing.router, prefix=prefix)
 app.include_router(books.router, prefix=prefix)
 app.include_router(documents.router, prefix=prefix)
 app.include_router(learning.router, prefix=prefix)
@@ -74,6 +75,7 @@ app.include_router(telegram.router, prefix=prefix)
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(thoughts.router, prefix="/api/v1")
 app.include_router(libraries.router, prefix="/api/v1")
+app.include_router(sharing.router, prefix="/api/v1")
 app.include_router(books.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(learning.router, prefix="/api/v1")

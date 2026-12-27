@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.helpers import (
+    get_collection_for,
+    get_library_for,
     get_owned_collection,
     get_owned_document,
     get_owned_library,
@@ -12,7 +14,7 @@ from app.api.helpers import (
 )
 from app.core.database import get_db
 from app.deps import get_current_user
-from app.models import Collection, Library, User
+from app.models import Collection, Library, LibraryInvite, User
 from app.schemas import (
     CollectionCreate,
     CollectionOut,
@@ -24,7 +26,19 @@ from app.schemas import (
     MaterialMove,
 )
 
+from app.services.permissions import ADD, SHARED_VISIBILITIES, VISIBILITIES, access_scope
+from app.services.sharing import drop_lost_saves, libraries_out, library_out
+
 router = APIRouter(tags=["libraries"])
+
+
+def check_visibility(visibility: str, kind: str, confirmed: bool) -> None:
+    if visibility not in VISIBILITIES:
+        raise HTTPException(status_code=400, detail="Choose private, selected or public")
+    if kind == "inbox" and visibility in SHARED_VISIBILITIES:
+        raise HTTPException(status_code=400, detail="Inbox cannot be shared")
+    if visibility == "public" and not confirmed:
+        raise HTTPException(status_code=400, detail="Confirm before making this library public")
 
 
 @router.post("/libraries", response_model=LibraryOut, status_code=status.HTTP_201_CREATED)
@@ -32,25 +46,21 @@ def create_library(
     payload: LibraryCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> Library:
+) -> LibraryOut:
     data = payload.model_dump()
-    if data.get("visibility") not in {"private", "unlisted"}:
-        raise HTTPException(status_code=400, detail="Libraries stay private to your account")
+    confirmed = data.pop("confirm_public")
+    check_visibility(data["visibility"], data["kind"], confirmed)
     library = Library(user_id=user.id, **data)
     db.add(library)
     db.commit()
     db.refresh(library)
-    return library
+    return library_out(db, user, library)
 
 
 @router.get("/libraries", response_model=list[LibraryOut])
-def list_libraries(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Library]:
-    return (
-        db.query(Library)
-        .filter(Library.user_id == user.id)
-        .order_by(Library.last_opened_at.desc())
-        .all()
-    )
+def list_libraries(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[LibraryOut]:
+    rows = db.query(Library).filter(access_scope(user, Library)).order_by(Library.last_opened_at.desc()).all()
+    return libraries_out(db, user, rows)
 
 
 @router.get("/libraries/{library_id}", response_model=LibraryOut)
@@ -58,12 +68,13 @@ def get_library(
     library_id: UUID,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> Library:
-    library = get_owned_library(db, user, library_id)
-    library.last_opened_at = datetime.now(UTC)
-    db.commit()
-    db.refresh(library)
-    return library
+) -> LibraryOut:
+    library = get_library_for(db, user, library_id)
+    if library.user_id == user.id:
+        library.last_opened_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(library)
+    return library_out(db, user, library)
 
 
 @router.put("/libraries/{library_id}", response_model=LibraryOut)
@@ -72,16 +83,28 @@ def update_library(
     payload: LibraryUpdate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> Library:
+) -> LibraryOut:
     library = get_owned_library(db, user, library_id)
     data = payload.model_dump(exclude_unset=True)
-    if data.get("visibility") and data["visibility"] not in {"private", "unlisted"}:
-        raise HTTPException(status_code=400, detail="Libraries stay private to your account")
+    confirmed = data.pop("confirm_public", False)
+    if "visibility" in data and data["visibility"] is None:
+        data.pop("visibility")
+    previous = library.visibility
+    visibility = data.get("visibility", previous)
+    kind = data.get("kind") or library.kind
+    if visibility != previous or kind != library.kind:
+        check_visibility(visibility, kind, confirmed or previous == "public")
     for key, value in data.items():
         setattr(library, key, value)
+    if visibility != previous:
+        if visibility not in SHARED_VISIBILITIES:
+            db.query(LibraryInvite).filter(LibraryInvite.library_id == library.id, LibraryInvite.revoked_at.is_(None)).update(
+                {LibraryInvite.revoked_at: datetime.now(UTC)}, synchronize_session=False
+            )
+        drop_lost_saves(db, library)
     db.commit()
     db.refresh(library)
-    return library
+    return library_out(db, user, library)
 
 
 @router.delete("/libraries/{library_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -103,7 +126,7 @@ def list_collections(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[Collection]:
-    get_owned_library(db, user, library_id)
+    get_library_for(db, user, library_id)
     return db.query(Collection).filter(Collection.library_id == library_id).order_by(Collection.created_at.asc()).all()
 
 
@@ -155,9 +178,9 @@ def add_materials(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    get_owned_library(db, user, library_id)
+    get_library_for(db, user, library_id, ADD)
     if payload.collection_id:
-        collection = get_owned_collection(db, user, payload.collection_id)
+        collection = get_collection_for(db, user, payload.collection_id, ADD)
         if collection.library_id != library_id:
             raise HTTPException(status_code=400, detail="Collection does not belong to that library")
     for thought_id in payload.thought_ids:
@@ -178,9 +201,9 @@ def move_materials(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    get_owned_library(db, user, payload.target_library_id)
+    get_library_for(db, user, payload.target_library_id, ADD)
     if payload.target_collection_id:
-        collection = get_owned_collection(db, user, payload.target_collection_id)
+        collection = get_collection_for(db, user, payload.target_collection_id, ADD)
         if collection.library_id != payload.target_library_id:
             raise HTTPException(status_code=400, detail="Collection does not belong to that library")
     for thought_id in payload.thought_ids:

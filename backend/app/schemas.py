@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -177,6 +178,7 @@ class LibraryCreate(BaseModel):
     color: str = "#6d28d9"
     kind: str = "personal"
     visibility: str = "private"
+    confirm_public: bool = False
 
 
 class LibraryUpdate(BaseModel):
@@ -187,6 +189,7 @@ class LibraryUpdate(BaseModel):
     kind: str | None = None
     is_favorite: bool | None = None
     visibility: str | None = None
+    confirm_public: bool = False
 
 
 class LibraryOut(ORMModel):
@@ -202,6 +205,25 @@ class LibraryOut(ORMModel):
     created_at: datetime
     updated_at: datetime
     last_opened_at: datetime
+    role: str = "owner"
+    owner_name: str | None = None
+    like_count: int = 0
+    liked: bool = False
+    saved: bool = False
+    note_count: int = 0
+
+
+class InviteCreate(BaseModel):
+    role: Literal["viewer", "editor"] = "viewer"
+    expires_in_hours: int = Field(default=168, ge=1, le=720)
+
+
+class MemberUpdate(BaseModel):
+    role: Literal["viewer", "editor"]
+
+
+class ReportCreate(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 class CollectionCreate(BaseModel):

@@ -13,6 +13,7 @@ from app.schemas import StudioRequest
 from app.services.ai import complete, require_ai
 from app.services.analysis import outline_from_materials, themes_from_texts
 from app.services.export import export_docx, export_pdf
+from app.services.permissions import EXPORT, OWN, access_scope, can_access, require_access
 
 router = APIRouter(prefix="/books", tags=["studio"])
 
@@ -22,11 +23,11 @@ def _materials(db: Session, user: User, book: Book) -> list[dict]:
     for material in book.materials:
         if material.thought_id:
             thought = db.get(Thought, material.thought_id)
-            if thought and thought.user_id == user.id:
+            if can_access(db, user, thought, OWN):
                 items.append({"title": thought.title, "text": thought.content, "type": "thought"})
         if material.document_id:
             document = db.get(Document, material.document_id)
-            if document and document.user_id == user.id:
+            if can_access(db, user, document, OWN):
                 items.append({"title": document.title, "text": document.extracted_text or "", "type": "document"})
     return items
 
@@ -36,7 +37,7 @@ def _book(db: Session, user: User, book_id: UUID) -> Book:
     return (
         db.query(Book)
         .options(selectinload(Book.chapters), selectinload(Book.materials))
-        .filter(Book.id == book_id, Book.user_id == user.id)
+        .filter(Book.id == book_id, access_scope(user, Book))
         .one()
     )
 
@@ -203,6 +204,7 @@ def export_book(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Response:
+    require_access(db, user, Book, book_id, EXPORT, "Book not found")
     book = _book(db, user, book_id)
     if format == "docx":
         data = export_docx(book)

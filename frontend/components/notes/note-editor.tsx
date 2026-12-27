@@ -17,13 +17,15 @@ import { fill, languageLabel } from "@/lib/voice";
 
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
 
-export function NoteEditor({ note, initialType }: { note?: Note; initialType?: NoteType }) {
+export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Note; initialType?: NoteType; initialLibraryId?: string }) {
   const { t, locale, libraries, documents, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(note?.title ?? "");
   const [content, setContent] = useState(note?.content ?? "");
-  const [libraryId, setLibraryId] = useState(note?.libraryId ?? libraries[0]?.id ?? "");
+  const [libraryId, setLibraryId] = useState(
+    note?.libraryId ?? libraries.find((item) => item.id === initialLibraryId)?.id ?? libraries[0]?.id ?? "",
+  );
   const [type, setType] = useState<NoteType>(note?.type ?? initialType ?? "note");
   const [tags, setTags] = useState(note?.tags.join(", ") ?? "");
   const [url, setUrl] = useState(note?.url ?? "");
@@ -170,6 +172,9 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
         <div className="grid gap-4 md:grid-cols-2">
           <Field label={t.app.library}>
             <Select value={libraryId} onChange={(event) => setLibraryId(event.target.value)}>
+              {note?.libraryId && !libraryOptions.some((item) => item.id === note.libraryId) ? (
+                <option value={note.libraryId}>{t.sharing.sharedLibrary}</option>
+              ) : null}
               {libraryOptions.map((library) => (
                 <option key={library.id} value={library.id}>
                   {library.title}

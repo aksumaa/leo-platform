@@ -6,8 +6,10 @@ from uuid import UUID
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Book, Chapter, Document, LearningItem, Library, Thought, User, Vocabulary
+from app.models import AIConversation, Book, Chapter, Document, LearningItem, Library, Thought, User, Vocabulary
+from app.schemas import ConversationOut
 from app.services.embeddings import embed_text
+from app.services.permissions import OWN, access_scope, allowed, can_access
 
 
 def _source(kind: str, item_id: UUID, title: str, snippet: str, href: str, score: float | None = None) -> dict:
@@ -31,28 +33,32 @@ def retrieve(db: Session, user: User, query: str, *, library_id: UUID | None = N
     like = f"%{text}%"
     hits: list[dict] = []
 
-    thought_query = db.query(Thought).options(selectinload(Thought.tags)).filter(Thought.user_id == user.id)
     if library_id:
-        thought_query = thought_query.filter(Thought.library_id == library_id)
+        if not can_access(db, user, db.get(Library, library_id)):
+            return []
+        scope = Thought.library_id == library_id
+    else:
+        scope = access_scope(user, Thought, shared=True)
+    thought_query = db.query(Thought).options(selectinload(Thought.tags)).filter(scope)
     thoughts = (
         thought_query.filter(or_(Thought.title.ilike(like), Thought.content.ilike(like)))
         .order_by(Thought.updated_at.desc())
         .limit(limit)
         .all()
     )
-    for thought in thoughts:
+    for thought in allowed(db, user, thoughts):
         hits.append(_source("thought", thought.id, thought.title, thought.content, f"/thoughts/{thought.id}"))
 
     vector, _kind = embed_text(text)
     nearest = (
         db.query(Thought)
-        .filter(Thought.user_id == user.id, Thought.embedding.is_not(None))
+        .filter(scope, Thought.embedding.is_not(None))
         .order_by(Thought.embedding.cosine_distance(vector))
         .limit(limit)
         .all()
     )
     seen = {item["id"] for item in hits}
-    for thought in nearest:
+    for thought in allowed(db, user, nearest):
         if str(thought.id) in seen:
             continue
         if library_id and thought.library_id != library_id:
@@ -61,20 +67,20 @@ def retrieve(db: Session, user: User, query: str, *, library_id: UUID | None = N
         seen.add(str(thought.id))
 
     if not library_id:
-        for library in (
+        for library in allowed(db, user, (
             db.query(Library)
-            .filter(Library.user_id == user.id, or_(Library.name.ilike(like), Library.description.ilike(like)))
+            .filter(access_scope(user, Library, shared=True), or_(Library.name.ilike(like), Library.description.ilike(like)))
             .limit(4)
-        ):
+        ).all()):
             hits.append(_source("library", library.id, library.name, library.description, f"/libraries/{library.id}"))
-        for document in (
+        for document in allowed(db, user, (
             db.query(Document)
             .filter(
-                Document.user_id == user.id,
+                access_scope(user, Document, shared=True),
                 or_(Document.title.ilike(like), Document.extracted_text.ilike(like)),
             )
             .limit(4)
-        ):
+        ).all()):
             hits.append(
                 _source(
                     "document",
@@ -84,27 +90,27 @@ def retrieve(db: Session, user: User, query: str, *, library_id: UUID | None = N
                     f"/documents/{document.id}",
                 )
             )
-        for book in db.query(Book).filter(Book.user_id == user.id, or_(Book.title.ilike(like), Book.description.ilike(like))).limit(3):
+        for book in allowed(db, user, db.query(Book).filter(access_scope(user, Book), or_(Book.title.ilike(like), Book.description.ilike(like))).limit(3).all()):
             hits.append(_source("book", book.id, book.title, book.description, f"/books/{book.id}"))
         chapters = (
             db.query(Chapter)
             .join(Book, Book.id == Chapter.book_id)
-            .filter(Book.user_id == user.id, or_(Chapter.title.ilike(like), Chapter.content.ilike(like)))
+            .filter(access_scope(user, Book), or_(Chapter.title.ilike(like), Chapter.content.ilike(like)))
             .limit(3)
         )
-        for chapter in chapters:
+        for chapter in allowed(db, user, chapters.all()):
             hits.append(_source("chapter", chapter.id, chapter.title, chapter.content, f"/books/{chapter.book_id}"))
-        for word in (
+        for word in allowed(db, user, (
             db.query(Vocabulary)
-            .filter(Vocabulary.user_id == user.id, or_(Vocabulary.word.ilike(like), Vocabulary.translation.ilike(like)))
+            .filter(access_scope(user, Vocabulary), or_(Vocabulary.word.ilike(like), Vocabulary.translation.ilike(like)))
             .limit(3)
-        ):
+        ).all()):
             hits.append(_source("vocabulary", word.id, word.word, word.definition or word.example, "/learning"))
-        for item in (
+        for item in allowed(db, user, (
             db.query(LearningItem)
-            .filter(LearningItem.user_id == user.id, or_(LearningItem.title.ilike(like), LearningItem.content.ilike(like)))
+            .filter(access_scope(user, LearningItem), or_(LearningItem.title.ilike(like), LearningItem.content.ilike(like)))
             .limit(3)
-        ):
+        ).all()):
             hits.append(_source("learning", item.id, item.title, item.content, "/learning"))
 
     return hits[:12]
@@ -153,7 +159,7 @@ def retrieve_notes(db: Session, user: User, query: str, *, limit: int = 5) -> li
             conditions += [Thought.title.ilike(pattern, escape="\\"), Thought.content.ilike(pattern, escape="\\")]
         candidates = (
             db.query(Thought)
-            .filter(Thought.user_id == user.id, or_(*conditions))
+            .filter(access_scope(user, Thought), or_(*conditions))
             .order_by(Thought.updated_at.desc())
             .limit(200)
             .all()
@@ -169,7 +175,7 @@ def retrieve_notes(db: Session, user: User, query: str, *, limit: int = 5) -> li
         distance = Thought.embedding.cosine_distance(vector)
         nearest = (
             db.query(Thought, distance.label("distance"))
-            .filter(Thought.user_id == user.id, Thought.embedding.is_not(None), Thought.embedding_kind == kind)
+            .filter(access_scope(user, Thought), Thought.embedding.is_not(None), Thought.embedding_kind == kind)
             .order_by(distance)
             .limit(limit)
             .all()
@@ -183,7 +189,7 @@ def retrieve_notes(db: Session, user: User, query: str, *, limit: int = 5) -> li
     ranked = sorted(scored.values(), key=lambda item: item[0], reverse=True)[:limit]
     results = []
     for score, thought in ranked:
-        if thought.user_id != user.id:
+        if not can_access(db, user, thought, OWN):
             continue
         source = _source("thought", thought.id, thought.title, thought.content, f"/thoughts/{thought.id}", score)
         source["content"] = (thought.content or "")[:2000]
@@ -198,3 +204,33 @@ def context_block(sources: list[dict]) -> str:
     for index, source in enumerate(sources, start=1):
         lines.append(f"[{index}] ({source['type']}) {source['title']}: {source['snippet']}")
     return "\n".join(lines)
+
+
+SOURCE_MODELS = {
+    "thought": Thought,
+    "library": Library,
+    "document": Document,
+    "book": Book,
+    "chapter": Chapter,
+    "vocabulary": Vocabulary,
+    "learning": LearningItem,
+}
+
+
+def _source_visible(db: Session, user: User, source: dict) -> bool:
+    model = SOURCE_MODELS.get(source.get("type"))
+    if model is None:
+        return False
+    try:
+        item_id = UUID(str(source.get("id")))
+    except ValueError:
+        return False
+    return can_access(db, user, db.get(model, item_id))
+
+
+def conversation_out(db: Session, user: User, conversation: AIConversation) -> ConversationOut:
+    """Hide stored sources the user can no longer open."""
+    out = ConversationOut.model_validate(conversation)
+    for message in out.messages:
+        message.sources = [source for source in message.sources if isinstance(source, dict) and _source_visible(db, user, source)]
+    return out

@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
+import { MemberContributions, SharedLibraryView } from "@/components/sharing/shared-library";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { visibilityOf } from "@/lib/sharing";
 
 export default function LibraryDetailPage() {
   const params = useParams<{ id: string }>();
@@ -36,6 +39,8 @@ export default function LibraryDetailPage() {
   const [description, setDescription] = useState("");
   const [collectionName, setCollectionName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const [sharingOpen, setSharingOpen] = useState(searchParams.get("share") === "1");
 
   useEffect(() => {
     if (!libraryId) return;
@@ -47,7 +52,7 @@ export default function LibraryDetailPage() {
   }, [libraryId]);
 
   if (!library) {
-    return <EmptyState title={t.app.emptyLibraries} body={t.app.emptySearch} />;
+    return <SharedLibraryView key={params.id} id={params.id} />;
   }
 
   const libraryNotes = notes.filter((note) => note.libraryId === library.id);
@@ -60,9 +65,16 @@ export default function LibraryDetailPage() {
         <div>
           <h1 className="display text-4xl">{library.title}</h1>
           <p className="mt-2 max-w-2xl text-muted">{library.description}</p>
-          <p className="mt-2 text-sm text-muted">{library.visibility === "unlisted" ? t.app.unlistedLibrary : t.app.privateLibrary}</p>
+          <p className="mt-2 text-sm text-muted">
+            {t.sharing[visibilityOf(library.visibility)]} — {library.kind === "inbox" ? t.sharing.inboxPrivate : t.sharing[`${visibilityOf(library.visibility)}Hint`]}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {library.kind !== "inbox" ? (
+            <Button variant="secondary" onClick={() => setSharingOpen((value) => !value)}>
+              {sharingOpen ? t.sharing.closeSharing : t.sharing.openSharing}
+            </Button>
+          ) : null}
           <Button
             variant={library.favorite ? "primary" : "secondary"}
             onClick={() => void updateLibrary(library.id, { favorite: !library.favorite })}
@@ -91,12 +103,13 @@ export default function LibraryDetailPage() {
               {t.app.delete}
             </Button>
           ) : null}
-          <Link href="/thoughts/new">
+          <Link href={`/thoughts/new?library=${library.id}`}>
             <Button>{t.app.newNote}</Button>
           </Link>
         </div>
       </div>
       {message ? <Notice>{message}</Notice> : null}
+      {sharingOpen && library.kind !== "inbox" ? <SharingPanel library={library} /> : null}
       {editing ? (
         <form
           className="panel grid gap-4 p-5"
@@ -203,6 +216,7 @@ export default function LibraryDetailPage() {
           ))}
         </div>
       )}
+      {library.visibility === "selected" || library.visibility === "public" ? <MemberContributions libraryId={library.id} /> : null}
     </div>
   );
 }

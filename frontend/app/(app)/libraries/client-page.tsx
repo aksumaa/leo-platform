@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
+import { SharedLibrarySections } from "@/components/sharing/library-sections";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { countLabel } from "@/lib/format";
+import { visibilityOf } from "@/lib/sharing";
 
 export default function LibrariesPage() {
   const { t, locale, libraries, notes, createLibrary } = useApp();
@@ -52,13 +54,14 @@ export default function LibrariesPage() {
           <Field label={t.app.libraryIcon}>
             <Input value={icon} onChange={(event) => setIcon(event.target.value)} />
           </Field>
-          <Field label={t.app.privateLibrary}>
+          <Field label={t.sharing.visibility}>
             <select
               value={visibility}
               onChange={(event) => setVisibility(event.target.value)}
               className="w-full rounded-2xl border border-line bg-surface px-4 py-3"
             >
               <option value="private">{t.app.privateLibrary}</option>
+              <option value="selected">{t.sharing.selected}</option>
               <option value="unlisted">{t.app.unlistedLibrary}</option>
             </select>
           </Field>
@@ -88,13 +91,14 @@ export default function LibrariesPage() {
                 </div>
                 <p className="mt-2 text-sm leading-6 text-muted">{library.description}</p>
                 <p className="mt-4 text-xs text-muted">
-                  {count} {countLabel(count, locale, "thoughts")}
+                  {count} {countLabel(count, locale, "thoughts")} · {t.sharing[visibilityOf(library.visibility)]}
                 </p>
               </Link>
             );
           })}
         </div>
       )}
+      <SharedLibrarySections />
     </div>
   );
 }

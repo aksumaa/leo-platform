@@ -1,3 +1,4 @@
+import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
 
 export const ru: Dictionary = {
@@ -558,6 +559,7 @@ export const ru: Dictionary = {
     unavailable: "Telegram недоступен на этом сервере.",
     failed: "Не удалось подключить Telegram. Попробуйте снова.",
   },
+  sharing: sharingRu,
   types: {
     note: "Заметки",
     idea: "Идеи",
