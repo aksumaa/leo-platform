@@ -143,6 +143,7 @@ const CODES: Record<string, VoiceErrorKind> = {
   file_too_large: "fileTooLarge",
   unsupported_format: "unsupportedFormat",
   rate_limited: "rateLimited",
+  daily_limit: "dailyLimit",
   provider_timeout: "providerTimeout",
   provider_unavailable: "transcriptionFailed",
   provider_error: "transcriptionFailed",

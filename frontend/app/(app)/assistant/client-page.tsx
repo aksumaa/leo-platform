@@ -7,7 +7,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/field";
-import { apiFetch, type RetryAction, inlineError } from "@/lib/client";
+import { ApiError, apiFetch, type RetryAction, inlineError } from "@/lib/client";
 
 interface Source {
   type: string;
@@ -82,7 +82,8 @@ export default function AssistantPage() {
       const last = conversation.messages.at(-1);
       if (last?.kind === "retrieved") setNotice(t.app.assistantUnavailable);
     } catch (err) {
-      setNotice(inlineError(err, t.app.saveFailed));
+      if (err instanceof ApiError && err.code === "daily_limit") setNotice(t.app.assistantDailyLimit);
+      else setNotice(inlineError(err, t.app.saveFailed));
     } finally {
       setBusy(false);
     }

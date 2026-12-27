@@ -8,6 +8,13 @@ OPENAI_BASE_URL = "https://api.openai.com/v1"
 GEMINI_NATIVE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_AI_MODEL = "gpt-4o-mini"
 DEFAULT_TRANSCRIPTION_MODEL = "whisper-1"
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+EMBEDDING_MODELS = {
+    "openai": DEFAULT_EMBEDDING_MODEL,
+    "openrouter": "openai/text-embedding-3-small",
+    "vercel": "openai/text-embedding-3-small",
+    "gemini": "gemini-embedding-2",
+}
 
 
 @dataclass(frozen=True)
