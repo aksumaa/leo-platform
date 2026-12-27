@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, type RetryAction } from "@/lib/client";
 
 interface Node {
   id: string;
@@ -39,10 +39,10 @@ export default function ConnectionsPage() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  async function load() {
+  async function load(onRetry?: RetryAction) {
     const [graph, suggested] = await Promise.all([
-      apiFetch<{ nodes: Node[]; edges: Edge[] }>("/api/graph"),
-      apiFetch<{ items: Suggestion[] }>("/api/graph/suggestions"),
+      apiFetch<{ nodes: Node[]; edges: Edge[] }>("/api/graph", { onRetry }),
+      apiFetch<{ items: Suggestion[] }>("/api/graph/suggestions", { onRetry }),
     ]);
     setNodes(graph.nodes);
     setEdges(graph.edges);
@@ -98,6 +98,7 @@ export default function ConnectionsPage() {
             <Button
               variant="secondary"
               onClick={() => {
+                const reload = () => void load(reload).catch(() => undefined);
                 void apiFetch("/api/graph/links", {
                   method: "POST",
                   body: JSON.stringify({
@@ -107,7 +108,7 @@ export default function ConnectionsPage() {
                     target_id: item.target_id,
                     relation: item.relation,
                   }),
-                }).then(() => load());
+                }).then(() => load(reload));
               }}
             >
               {t.app.saveConnection}

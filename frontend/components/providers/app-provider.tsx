@@ -5,10 +5,24 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ApiError, apiBlob, apiFetch, clearTokens, getAccessToken, getRefreshToken, setTokens } from "@/lib/client";
+import { TimeoutNoticeHost } from "@/components/ui/timeout-notice";
+import {
+  ApiError,
+  apiBlob,
+  apiFetch,
+  clearTokens,
+  currentRetryAction,
+  getAccessToken,
+  getRefreshToken,
+  isRequestTimeout,
+  setApiLocale,
+  setTokens,
+  type ApiRequestInit,
+} from "@/lib/client";
 import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
 import type {
   Book,
@@ -150,11 +164,13 @@ interface AppContextValue {
   collections: Collection[];
   dashboard: DashboardPrefs;
   error: string | null;
+  sessionError: string | null;
+  retrySession: () => void;
   fileUploadsEnabled: boolean;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
-  signup: (name: string, email: string, password: string) => Promise<ApiUser | "exists" | "passwordShort" | "invalid">;
-  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid">;
+  signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
+  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null }) => Promise<void>;
@@ -197,6 +213,17 @@ interface AppContextValue {
   uploadDocument: (file: File, libraryId?: string) => Promise<DocumentItem>;
   loadCollections: (libraryId: string) => Promise<void>;
   fileUrl: (documentId: string) => Promise<string>;
+}
+
+export type AuthFailure = "timeout" | "unreachable";
+
+const LOCAL: ApiRequestInit = { timeoutHandling: "local" };
+const SILENT: ApiRequestInit = { timeoutHandling: "silent" };
+
+function authFailure(error: unknown): AuthFailure | null {
+  if (isRequestTimeout(error)) return "timeout";
+  if (!(error instanceof ApiError) || error.status >= 500) return "unreachable";
+  return null;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -297,6 +324,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [error, setError] = useState<string | null>(null);
   const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const localeRef = useRef<Locale>("en");
+  const loadGeneration = useRef(0);
+
+  const applyLocale = useCallback((next: Locale) => {
+    localeRef.current = next;
+    setApiLocale(next);
+    setLocaleState(next);
+  }, []);
 
   const applyUser = useCallback((next: ApiUser) => {
     setUser({
@@ -309,25 +346,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       onboardingPreferences: next.onboarding_preferences ?? {},
     });
     if (next.preferred_language === "en" || next.preferred_language === "ru" || next.preferred_language === "uz") {
-      setLocaleState(next.preferred_language);
+      applyLocale(next.preferred_language);
     }
     if (next.theme === "light" || next.theme === "dark") setThemeState(next.theme);
+  }, [applyLocale]);
+
+  const workspaceLoadMessage = useCallback((err: unknown) => {
+    const dictionary = getDictionary(localeRef.current);
+    if (isRequestTimeout(err)) return dictionary.app.workspaceTimeout;
+    return err instanceof Error ? err.message : dictionary.app.workspaceLoadFailed;
   }, []);
 
-  const workspaceLoadMessage = useCallback(() => {
-    const dictionary = getDictionary(locale);
-    return dictionary.app.workspaceLoadFailed;
-  }, [locale]);
-
   const loadData = useCallback(async () => {
-    const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows] = await Promise.all([
-      apiFetch<ApiLibrary[]>("/api/libraries"),
-      apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100"),
-      apiFetch<ApiVocab[]>("/api/vocabulary"),
-      apiFetch<ApiLearning[]>("/api/learning-items"),
-      apiFetch<ApiBook[]>("/api/books"),
-      apiFetch<ApiDocument[]>("/api/documents"),
+    const generation = ++loadGeneration.current;
+    const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows, prefs] = await Promise.all([
+      apiFetch<ApiLibrary[]>("/api/libraries", LOCAL),
+      apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100", LOCAL),
+      apiFetch<ApiVocab[]>("/api/vocabulary", LOCAL),
+      apiFetch<ApiLearning[]>("/api/learning-items", LOCAL),
+      apiFetch<ApiBook[]>("/api/books", LOCAL),
+      apiFetch<ApiDocument[]>("/api/documents", LOCAL),
+      // Dashboard preferences are optional until the first save.
+      apiFetch<DashboardPrefs>("/api/dashboard", LOCAL).catch((err: unknown) => {
+        if (isRequestTimeout(err)) throw err;
+        return null;
+      }),
     ]);
+    if (generation !== loadGeneration.current) return;
     setLibraries(libraryRows.map(mapLibrary));
     setNotes(thoughtPage.items.map(mapNote));
     setVocab(
@@ -356,37 +401,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
     setBooks(bookRows.map(mapBook));
     setDocuments(documentRows.map(mapDocument));
-    try {
-      const prefs = await apiFetch<DashboardPrefs>("/api/dashboard");
+    if (prefs) {
       setDashboard({
         layout_preferences: prefs.layout_preferences ?? { density: "comfortable" },
         visible_widgets: (prefs.visible_widgets?.length ? prefs.visible_widgets : [...DASHBOARD_WIDGETS]) as DashboardWidget[],
         recent_views: prefs.recent_views ?? [],
       });
-    } catch {
-      // Dashboard preferences are optional until the first save.
     }
   }, []);
+
+  const loadWorkspace = useCallback(async () => {
+    const pending = loadData();
+    const generation = loadGeneration.current;
+    try {
+      await pending;
+      if (generation === loadGeneration.current) setError(null);
+    } catch (err) {
+      if (generation === loadGeneration.current) setError(workspaceLoadMessage(err));
+    }
+  }, [loadData, workspaceLoadMessage]);
 
   const reloadWorkspace = useCallback(async () => {
     if (!getAccessToken() && !getRefreshToken()) return;
     setError(null);
-    try {
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : workspaceLoadMessage());
-      throw err;
-    }
-  }, [loadData, workspaceLoadMessage]);
+    await loadWorkspace();
+  }, [loadWorkspace]);
 
-  const loadWorkspaceAfterAuth = useCallback(async () => {
-    try {
-      await loadData();
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : workspaceLoadMessage());
-    }
-  }, [loadData, workspaceLoadMessage]);
+  const retrySession = useCallback(() => {
+    setSessionError(null);
+    setReady(false);
+    setBootAttempt((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    void apiFetch<{ file_uploads_enabled?: boolean }>("/api/health", SILENT)
+      .then((health) => {
+        if (typeof health.file_uploads_enabled === "boolean") {
+          setFileUploadsEnabled(health.file_uploads_enabled);
+        }
+      })
+      .catch(() => {
+        // Default to enabled when health is unreachable (local API).
+      });
+  }, []);
 
   useEffect(() => {
     const raw = window.localStorage.getItem(PREF_KEY);
@@ -401,35 +458,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Ignore broken preference cache.
       }
     }
+    let cancelled = false;
     async function boot() {
       if (cachedTheme) setThemeState(cachedTheme);
-      if (cachedLocale) setLocaleState(cachedLocale);
-      try {
-        const health = await apiFetch<{ file_uploads_enabled?: boolean }>("/api/health");
-        if (typeof health.file_uploads_enabled === "boolean") {
-          setFileUploadsEnabled(health.file_uploads_enabled);
-        }
-      } catch {
-        // Default to enabled when health is unreachable (local API).
-      }
+      if (cachedLocale) applyLocale(cachedLocale);
       try {
         if (!getAccessToken() && !getRefreshToken()) return;
-        const me = await apiFetch<ApiUser>("/api/auth/me");
+        const me = await apiFetch<ApiUser>("/api/auth/me", LOCAL);
+        if (cancelled) return;
         applyUser(me);
-        await loadData();
+        await loadWorkspace();
       } catch (err) {
+        if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) {
           clearTokens();
           setUser(null);
         } else {
-          setError(err instanceof Error ? err.message : workspaceLoadMessage());
+          const dictionary = getDictionary(localeRef.current);
+          setSessionError(isRequestTimeout(err) ? dictionary.app.requestTimeout : dictionary.app.requestFailed);
         }
       } finally {
-        setReady(true);
+        if (!cancelled) setReady(true);
       }
     }
     void boot();
-  }, [applyUser, loadData, workspaceLoadMessage]);
+    return () => {
+      cancelled = true;
+    };
+  }, [applyLocale, applyUser, loadWorkspace, bootAttempt]);
 
   useEffect(() => {
     if (!ready) return;
@@ -442,10 +498,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const persistPrefs = async (nextTheme: Theme, nextLocale: Locale) => {
     setThemeState(nextTheme);
-    setLocaleState(nextLocale);
+    applyLocale(nextLocale);
     if (user) {
       try {
         await apiFetch("/api/auth/me", {
+          ...SILENT,
           method: "PATCH",
           body: JSON.stringify({ theme: nextTheme, preferred_language: nextLocale }),
         });
@@ -486,42 +543,68 @@ export function AppProvider({ children }: { children: ReactNode }) {
     collections,
     dashboard,
     error,
+    sessionError,
+    retrySession,
     fileUploadsEnabled,
     reloadWorkspace,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
-    signup: async (name, email, password) => {
+    signup: async (name, email, password, retrying = false) => {
       setError(null);
+      setSessionError(null);
       if (password.length < 8) return "passwordShort";
       try {
-        const result = await apiFetch<TokenResponse>("/api/auth/register", {
-          method: "POST",
-          body: JSON.stringify({ email, password, full_name: name.trim() || email.split("@")[0] }),
-        });
+        let result: TokenResponse;
+        try {
+          result = await apiFetch<TokenResponse>("/api/auth/register", {
+            ...LOCAL,
+            method: "POST",
+            body: JSON.stringify({ email, password, full_name: name.trim() || email.split("@")[0] }),
+          });
+        } catch (err) {
+          // A timed-out signup may still have created the account.
+          if (!(retrying && err instanceof ApiError && err.status === 409)) throw err;
+          try {
+            result = await apiFetch<TokenResponse>("/api/auth/login", {
+              ...LOCAL,
+              method: "POST",
+              body: JSON.stringify({ email, password, remember: true }),
+            });
+          } catch (loginErr) {
+            if (loginErr instanceof ApiError && loginErr.status === 401) return "exists";
+            throw loginErr;
+          }
+        }
         setTokens(result.access_token, result.refresh_token, true);
         applyUser(result.user);
-        await loadWorkspaceAfterAuth();
+        void loadWorkspace();
         return result.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) return "exists";
         if (err instanceof ApiError && err.status === 401) return "invalid";
+        const failure = authFailure(err);
+        if (failure) return failure;
         setError(err instanceof Error ? err.message : "Could not create the account");
         return "invalid";
       }
     },
     login: async (email, password, remember = true) => {
       setError(null);
+      setSessionError(null);
       try {
         const result = await apiFetch<TokenResponse>("/api/auth/login", {
+          ...LOCAL,
           method: "POST",
           body: JSON.stringify({ email, password, remember }),
         });
         setTokens(result.access_token, result.refresh_token, remember);
         applyUser(result.user);
-        await loadWorkspaceAfterAuth();
+        void loadWorkspace();
         return result.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return "invalid";
+        const failure = authFailure(err);
+        if (failure) return failure;
         setError(err instanceof Error ? err.message : "Could not sign in");
         return "invalid";
       }
@@ -531,6 +614,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         if (refresh) {
           await apiFetch("/api/auth/logout", {
+            ...SILENT,
+            timeoutMs: 5_000,
             method: "POST",
             body: JSON.stringify({ refresh_token: refresh }),
           });
@@ -539,6 +624,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Clear the local session even if the revoke call fails.
       }
       clearTokens();
+      loadGeneration.current += 1;
+      setError(null);
+      setSessionError(null);
       setUser(null);
       setLibraries([]);
       setNotes([]);
@@ -564,6 +652,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     saveOnboarding: async ({ step, preferences, language, theme: nextTheme }) => {
       const me = await apiFetch<ApiUser>("/api/auth/me", {
+        ...LOCAL,
         method: "PATCH",
         body: JSON.stringify({
           ...(step ? { onboarding_step: step } : {}),
@@ -576,6 +665,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     completeOnboarding: async ({ libraries: libraryNames, preferences, language, theme: nextTheme }) => {
       const me = await apiFetch<ApiUser>("/api/auth/onboarding/complete", {
+        ...LOCAL,
         method: "POST",
         body: JSON.stringify({
           preferred_language: language,
@@ -584,10 +674,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           libraries: libraryNames,
         }),
       });
-      applyUser(me);
       const density = preferences?.density;
       if (density === "compact" || density === "comfortable") {
         const prefs = await apiFetch<DashboardPrefs>("/api/dashboard", {
+          ...LOCAL,
           method: "PATCH",
           body: JSON.stringify({ layout_preferences: { density } }),
         });
@@ -597,7 +687,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           recent_views: prefs.recent_views ?? [],
         });
       }
-      await loadData();
+      applyUser(me);
+      void loadWorkspace();
     },
     updateDashboard: async ({ visibleWidgets, density }) => {
       const prefs = await apiFetch<DashboardPrefs>("/api/dashboard", {
@@ -616,6 +707,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     rememberView: async ({ href, title, kind }) => {
       try {
         const prefs = await apiFetch<DashboardPrefs>("/api/dashboard/recent", {
+          ...SILENT,
           method: "POST",
           body: JSON.stringify({ href, title, kind }),
         });
@@ -657,6 +749,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLibraries((current) => current.map((item) => (item.id === id ? mapLibrary(updated) : item)));
     },
     createNote: async (input) => {
+      const onRetry = currentRetryAction();
       let documentId = input.documentId;
       if (input.file) {
         const form = new FormData();
@@ -668,6 +761,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setDocuments((current) => [mapDocument(uploaded), ...current]);
       }
       const created = await apiFetch<ApiThought>("/api/thoughts", {
+        onRetry,
         method: "POST",
         body: JSON.stringify({
           title: input.title,
@@ -685,6 +779,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return note;
     },
     updateNote: async (id, patch) => {
+      const onRetry = currentRetryAction();
       let documentId = patch.documentId;
       if (patch.file) {
         const form = new FormData();
@@ -696,6 +791,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setDocuments((current) => [mapDocument(uploaded), ...current]);
       }
       const updated = await apiFetch<ApiThought>(`/api/thoughts/${id}`, {
+        onRetry,
         method: "PUT",
         body: JSON.stringify({
           title: patch.title,
@@ -812,7 +908,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveChapter: async (bookId, chapterId, patch) => {
       const updated = await apiFetch<ApiBook["chapters"][number]>(
         `/api/books/${bookId}/chapters/${chapterId}/autosave`,
-        { method: "PUT", body: JSON.stringify(patch) },
+        { method: "PUT", body: JSON.stringify(patch), onRetry: () => void value.saveChapter(bookId, chapterId, patch).catch(() => undefined) },
       );
       setBooks((current) =>
         current.map((book) =>
@@ -967,7 +1063,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
   };
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
+        {children}
+      </TimeoutNoticeHost>
+    </AppContext.Provider>
+  );
 }
 
 export function useApp() {

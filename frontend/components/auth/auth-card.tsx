@@ -6,11 +6,11 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
-import { useApp } from "@/components/providers/app-provider";
+import { useApp, type AuthFailure } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
-import { ApiError, apiFetch } from "@/lib/client";
+import { RetryNotice } from "@/components/ui/timeout-notice";
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -34,11 +34,15 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const [error, setError] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<AuthFailure | null>(null);
   const score = useMemo(() => passwordScore(password), [password]);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function onSubmit(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    const retrying = failure !== null;
     setError(null);
+    setFailure(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError(t.auth.emailInvalid);
       return;
@@ -63,8 +67,9 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     }
     setBusy(true);
     try {
-      const result = mode === "signup" ? await signup(name, email, password) : await login(email, password, remember);
-      if (result === "exists") setError(t.auth.exists);
+      const result = mode === "signup" ? await signup(name, email, password, retrying) : await login(email, password, remember);
+      if (result === "timeout" || result === "unreachable") setFailure(result);
+      else if (result === "exists") setError(t.auth.exists);
       else if (result === "passwordShort") setError(t.auth.passwordShort);
       else if (result === "invalid") setError(t.auth.invalid);
       else {
@@ -156,6 +161,14 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             </label>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {failure ? (
+            <RetryNotice
+              message={failure === "timeout" ? t.app.requestTimeout : t.app.requestFailed}
+              retryLabel={t.app.retry}
+              onRetry={() => void onSubmit()}
+              busy={busy}
+            />
+          ) : null}
           {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           <Button type="submit" disabled={busy}>
             {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}

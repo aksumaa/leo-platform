@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, thoughts, voice
 from app.core.config import get_settings
-from app.core.database import ensure_extensions
 from app.core.redis import get_redis
 
 settings = get_settings()
@@ -53,7 +52,6 @@ app.include_router(voice.router, prefix="/api/v1")
 
 @app.on_event("startup")
 def on_startup() -> None:
-    ensure_extensions()
     get_redis()
 
 

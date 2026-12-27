@@ -1,7 +1,7 @@
 import os
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -23,14 +23,3 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
-
-
-def ensure_extensions() -> None:
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
-    except Exception:
-        # Hosted databases often require an admin to enable extensions first.
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))

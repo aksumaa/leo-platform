@@ -39,7 +39,7 @@ services:
 
   migrate:
     build: ./backend
-    command: alembic upgrade head
+    command: python -m app.core.migrate
     env_file:
       - ./backend/.env
     environment:

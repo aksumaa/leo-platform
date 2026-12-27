@@ -26,7 +26,7 @@ import {
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
-import { LoadingState, Notice } from "@/components/ui/empty-state";
+import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
 import { greetingForHour } from "@/lib/format";
 
 const icons = {
@@ -44,7 +44,7 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace } =
+  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace, sessionError, retrySession } =
     useApp();
   const pathname = usePathname();
   const router = useRouter();
@@ -65,10 +65,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || sessionError) return;
     if (!user) router.replace("/login");
     else if (!user.onboardingComplete) router.replace("/onboarding");
-  }, [ready, user, router]);
+  }, [ready, user, router, sessionError]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -87,6 +87,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       .map((book) => ({ href: `/books/${book.id}`, label: book.title }));
     return [...noteHits, ...libraryHits, ...bookHits];
   }, [query, notes, libraries, books]);
+
+  if (ready && sessionError) {
+    return (
+      <div className="mx-auto grid min-h-screen max-w-lg content-center px-5">
+        <EmptyState title={t.app.sessionUnavailable} body={sessionError} action={<Button onClick={retrySession}>{t.app.retry}</Button>} />
+      </div>
+    );
+  }
 
   if (!ready || !user || !user.onboardingComplete) {
     return <LoadingState label={t.app.loading} />;

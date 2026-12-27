@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { apiBlob, apiFetch } from "@/lib/client";
+import { apiBlob, apiFetch, isRequestTimeout } from "@/lib/client";
 
 interface DocumentDetail {
   id: string;
@@ -20,17 +20,42 @@ export default function DocumentPage() {
   const { t } = useApp();
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      void apiFetch<DocumentDetail>(`/api/documents/${params.id}`)
+      void apiFetch<DocumentDetail>(`/api/documents/${params.id}`, { timeoutHandling: "local" })
         .then(setDocument)
-        .catch((err: unknown) => setError(err instanceof Error ? err.message : t.app.saveFailed));
+        .catch((err: unknown) => {
+          setTimedOut(isRequestTimeout(err));
+          setError(err instanceof Error ? err.message : t.app.saveFailed);
+        });
     }, 0);
     return () => window.clearTimeout(handle);
-  }, [params.id, t.app.saveFailed]);
+  }, [params.id, t.app.saveFailed, attempt]);
 
-  if (error) return <EmptyState title={t.app.documentTitle} body={error} />;
+  if (error) {
+    return (
+      <EmptyState
+        title={t.app.documentTitle}
+        body={timedOut ? t.app.requestTimeout : error}
+        action={
+          timedOut ? (
+            <Button
+              onClick={() => {
+                setError(null);
+                setTimedOut(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {t.app.retry}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
   if (!document) return <EmptyState title={t.app.documentTitle} body={t.app.loading} />;
 
   return (

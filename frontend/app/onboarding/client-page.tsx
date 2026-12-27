@@ -6,14 +6,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
-import { LoadingState } from "@/components/ui/empty-state";
+import { EmptyState, LoadingState } from "@/components/ui/empty-state";
+import { RetryNotice } from "@/components/ui/timeout-notice";
+import { isRequestTimeout } from "@/lib/client";
 import type { Locale, Theme } from "@/lib/types";
 
 const USES = ["thoughts", "moments", "knowledge", "books", "languages", "ielts", "assistant", "documents"] as const;
 const LIBRARIES = ["Personal Thoughts", "Memories", "Life Lessons", "IELTS", "Startup Ideas", "Books"] as const;
 
 export default function OnboardingPage() {
-  const { ready, user, t, locale, theme, setLocale, setTheme, saveOnboarding, completeOnboarding } = useApp();
+  const { ready, user, t, locale, theme, setLocale, setTheme, saveOnboarding, completeOnboarding, sessionError, retrySession } = useApp();
   const router = useRouter();
   const reduce = useReducedMotion();
   const [step, setStep] = useState(1);
@@ -22,9 +24,10 @@ export default function OnboardingPage() {
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || sessionError) return;
     if (!user) router.replace("/login");
     else if (user.onboardingComplete) router.replace("/dashboard");
     else {
@@ -36,23 +39,37 @@ export default function OnboardingPage() {
       }
       if (prefs.density === "compact" || prefs.density === "comfortable") setDensity(prefs.density);
     }
-  }, [ready, user, router]);
+  }, [ready, user, router, sessionError]);
 
   const preferences = useMemo(
     () => ({ uses, libraries, density }),
     [uses, libraries, density],
   );
 
+  if (ready && sessionError) {
+    return (
+      <div className="mx-auto grid min-h-screen max-w-lg content-center px-5">
+        <EmptyState title={t.app.sessionUnavailable} body={sessionError} action={<Button onClick={retrySession}>{t.app.retry}</Button>} />
+      </div>
+    );
+  }
+
   if (!ready || !user || user.onboardingComplete) return <LoadingState label={t.app.loading} />;
+
+  function fail(err: unknown, again: () => void) {
+    setError(err instanceof Error ? err.message : t.app.saveFailed);
+    setRetry(isRequestTimeout(err) ? () => again : null);
+  }
 
   async function persist(nextStep: number) {
     setSaving(true);
     setError(null);
+    setRetry(null);
     try {
       await saveOnboarding({ step: nextStep, preferences, language: locale, theme });
       setStep(nextStep);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.app.saveFailed);
+      fail(err, () => void persist(nextStep));
     } finally {
       setSaving(false);
     }
@@ -61,11 +78,12 @@ export default function OnboardingPage() {
   async function finish() {
     setSaving(true);
     setError(null);
+    setRetry(null);
     try {
       await completeOnboarding({ libraries, preferences, language: locale, theme });
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.app.saveFailed);
+      fail(err, () => void finish());
     } finally {
       setSaving(false);
     }
@@ -188,7 +206,8 @@ export default function OnboardingPage() {
               <p className="text-lg leading-8 text-muted">{t.onboarding.readyBody}</p>
             </>
           ) : null}
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error && retry ? <RetryNotice message={t.app.requestTimeout} retryLabel={t.app.retry} onRetry={retry} busy={saving} /> : null}
+          {error && !retry ? <p className="text-sm text-danger">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
             {step > 1 ? (
               <Button variant="secondary" onClick={() => void persist(step - 1)} disabled={saving}>
