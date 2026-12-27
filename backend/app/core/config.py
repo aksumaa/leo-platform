@@ -9,8 +9,10 @@ from app.core.providers import (
     DEFAULT_TRANSCRIPTION_MODEL,
     OPENAI_BASE_URL,
     clean_base_url,
+    clean_key,
     clean_value,
     provider_for_key,
+    provider_for_model,
     provider_for_name,
     provider_for_url,
 )
@@ -127,15 +129,17 @@ class Settings(BaseSettings):
         return self
 
     def _apply_provider_defaults(self) -> None:
-        self.ai_api_key = clean_value(self.ai_api_key)
+        self.ai_api_key = clean_key(self.ai_api_key)
         self.ai_provider = clean_value(self.ai_provider).lower() or "openai-compatible"
         self.ai_base_url = clean_base_url(self.ai_base_url) or OPENAI_BASE_URL
         self.ai_model = clean_value(self.ai_model) or DEFAULT_AI_MODEL
-        self.transcription_api_key = clean_value(self.transcription_api_key)
+        self.transcription_api_key = clean_key(self.transcription_api_key)
         self.transcription_base_url = clean_base_url(self.transcription_base_url)
         self.transcription_model = clean_value(self.transcription_model) or DEFAULT_TRANSCRIPTION_MODEL
 
-        provider = provider_for_key(self.ai_api_key) or provider_for_name(self.ai_provider)
+        provider = (
+            provider_for_key(self.ai_api_key) or provider_for_name(self.ai_provider) or provider_for_model(self.ai_model)
+        )
         if provider and provider.name != "openai" and self.ai_base_url == OPENAI_BASE_URL:
             self.ai_base_url = provider.base_url
         provider = provider_for_url(self.ai_base_url)
