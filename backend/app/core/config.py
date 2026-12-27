@@ -4,6 +4,17 @@ from functools import lru_cache
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.providers import (
+    DEFAULT_AI_MODEL,
+    DEFAULT_TRANSCRIPTION_MODEL,
+    OPENAI_BASE_URL,
+    clean_base_url,
+    clean_value,
+    provider_for_key,
+    provider_for_name,
+    provider_for_url,
+)
+
 UNSAFE_JWT_SECRETS = {"", "dev-only-change-me", "replace-with-a-long-random-secret"}
 LOCAL_PUBLIC_URL = "http://localhost:3000"
 LOCAL_STORAGE_DIRS = {"./storage", "storage"}
@@ -109,9 +120,43 @@ class Settings(BaseSettings):
         if os.getenv("VERCEL") and self.storage_backend == "local" and self.storage_dir in LOCAL_STORAGE_DIRS:
             self.storage_dir = "/tmp/leo-storage"
 
+        self._apply_provider_defaults()
+
         if (os.getenv("VERCEL") or self.app_env == "production") and self.jwt_secret in UNSAFE_JWT_SECRETS:
             raise ValueError("JWT_SECRET must be set to a unique production secret")
         return self
+
+    def _apply_provider_defaults(self) -> None:
+        self.ai_api_key = clean_value(self.ai_api_key)
+        self.ai_provider = clean_value(self.ai_provider).lower() or "openai-compatible"
+        self.ai_base_url = clean_base_url(self.ai_base_url) or OPENAI_BASE_URL
+        self.ai_model = clean_value(self.ai_model) or DEFAULT_AI_MODEL
+        self.transcription_api_key = clean_value(self.transcription_api_key)
+        self.transcription_base_url = clean_base_url(self.transcription_base_url)
+        self.transcription_model = clean_value(self.transcription_model) or DEFAULT_TRANSCRIPTION_MODEL
+
+        provider = provider_for_key(self.ai_api_key) or provider_for_name(self.ai_provider)
+        if provider and provider.name != "openai" and self.ai_base_url == OPENAI_BASE_URL:
+            self.ai_base_url = provider.base_url
+        provider = provider_for_url(self.ai_base_url)
+        if provider:
+            if provider.name == "anthropic":
+                self.ai_provider = "anthropic"
+            if self.ai_model == DEFAULT_AI_MODEL:
+                self.ai_model = provider.chat_model
+
+        speech_key = self.transcription_api_key or ("" if self.ai_provider == "anthropic" else self.ai_api_key)
+        speech = provider_for_key(speech_key) or provider_for_name(self.transcription_provider)
+        if speech and speech.name != "openai" and self.transcription_base_url in {"", OPENAI_BASE_URL}:
+            self.transcription_base_url = speech.base_url
+        elif not self.transcription_base_url and self.transcription_api_key.startswith("sk-") and provider:
+            self.transcription_base_url = OPENAI_BASE_URL
+        elif self.transcription_base_url == OPENAI_BASE_URL and not self.transcription_api_key and provider:
+            # The old example value pointed at OpenAI even when AI_BASE_URL named another provider.
+            self.transcription_base_url = self.ai_base_url
+        speech = provider_for_url(self.transcription_base_url or self.ai_base_url)
+        if speech and speech.transcription_model and self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL:
+            self.transcription_model = speech.transcription_model
 
     @property
     def cors_origin_list(self) -> list[str]:
