@@ -1,10 +1,11 @@
-// Test-only stand-in for an OpenAI-compatible speech-to-text provider.
+// Test-only stand-in for an OpenAI-compatible speech-to-text provider and the Telegram Bot API.
 import http from "node:http";
 
 const port = Number(process.env.SPEECH_STUB_PORT ?? 8765);
 let mode = "ok";
 let calls = 0;
 let lastLanguage = null;
+const telegramMessages = [];
 
 function json(res, status, body) {
   res.writeHead(status, { "content-type": "application/json" });
@@ -39,6 +40,14 @@ http
         const language = { en: "english", ru: "russian", uz: "uzbek" }[lastLanguage ?? "en"];
         return setTimeout(() => json(res, 200, { text: "Meeting notes for the launch plan", language, duration: 2 }), 300);
       }
+      if (req.method === "POST" && req.url?.startsWith("/telegram/bot")) {
+        const method = req.url.split("/").pop();
+        const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+        if (method === "getMe") return json(res, 200, { ok: true, result: { username: "leo_e2e_bot" } });
+        if (method === "sendMessage") telegramMessages.push(body);
+        return json(res, 200, { ok: true, result: true });
+      }
+      if (req.url === "/telegram/messages") return json(res, 200, telegramMessages);
       return json(res, 404, { error: "not found" });
     });
   })

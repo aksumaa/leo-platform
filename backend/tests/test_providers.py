@@ -134,3 +134,38 @@ def test_new_gemini_key_format_uses_native_api(configured, monkeypatch):
 def test_model_name_selects_provider():
     assert make(ai_api_key="sk-" + "a" * 32, ai_model="deepseek-chat").ai_base_url == "https://api.deepseek.com/v1"
     assert make(ai_api_key="vck_example").transcription_model == "openai/whisper-1"
+
+
+def test_embedding_defaults_match_provider():
+    assert make(ai_api_key="sk-or-example").embedding_model == "openai/text-embedding-3-small"
+    assert make(ai_api_key="AQ.Example").embedding_model == "gemini-embedding-2"
+    assert make(ai_api_key="sk-proj-example").embedding_model == "text-embedding-3-small"
+
+
+def test_gemini_embeddings_use_database_size(configured, monkeypatch):
+    from app.services import embeddings
+
+    monkeypatch.setattr(configured, "ai_base_url", "https://generativelanguage.googleapis.com/v1beta/openai")
+    monkeypatch.setattr(configured, "embedding_model", "gemini-embedding-2")
+    monkeypatch.setattr(configured, "embedding_provider", "auto")
+    seen = {}
+
+    def post(url, json, **kwargs):
+        seen.update(url=url, body=json)
+        return httpx.Response(200, json={"embedding": {"values": [0.1] * 1536}}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(embeddings.httpx, "post", post)
+    vector, kind = embeddings.embed_text("hello")
+    assert kind == "provider" and len(vector) == 1536
+    assert seen["url"].endswith("/models/gemini-embedding-2:embedContent")
+    assert seen["body"]["outputDimensionality"] == 1536
+
+
+def test_model_report_hides_keys(client, auth_headers, configured, monkeypatch):
+    monkeypatch.setattr(configured, "ai_model", "test-key")
+    assert client.get("/api/assistant/models").status_code == 401
+    body = client.get("/api/assistant/models", headers=auth_headers).json()
+    assert body["provider"] == "custom"
+    assert body["model"] == "invalid"
+    assert body["embedding_dimensions"] == 1536
+    assert "test-key" not in json.dumps(body)
