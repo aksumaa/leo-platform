@@ -25,7 +25,7 @@ function passwordScore(password: string): number {
   return score;
 }
 
-export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
+export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const { t, login, signup } = useApp();
   const router = useRouter();
   const [name, setName] = useState("");
@@ -37,32 +37,12 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState(false);
-  const [forgotNotice, setForgotNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const score = useMemo(() => passwordScore(password), [password]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    if (mode === "forgot") {
-      setBusy(true);
-      try {
-        const result = await apiFetch<{ detail: string; reset_path?: string }>("/api/auth/forgot-password", {
-          method: "POST",
-          body: JSON.stringify({ email }),
-        });
-        if (result.reset_path) {
-          router.push(result.reset_path);
-          return;
-        }
-        setForgotNotice(result.detail || t.auth.forgotBody);
-      } catch (err) {
-        setForgotNotice(err instanceof Error ? err.message : t.auth.forgotBody);
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError(t.auth.emailInvalid);
       return;
@@ -107,7 +87,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
         <div>
           <p className="text-xs tracking-[0.18em] text-accent uppercase">{t.tagline}</p>
           <h1 className="display mt-2 text-4xl text-navy">
-            {mode === "login" ? t.auth.loginTitle : mode === "signup" ? t.auth.signupTitle : t.auth.forgotTitle}
+            {mode === "login" ? t.auth.loginTitle : t.auth.signupTitle}
           </h1>
         </div>
         <Notice>{t.auth.localNotice}</Notice>
@@ -120,8 +100,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
           <Field label={t.auth.email}>
             <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
           </Field>
-          {mode !== "forgot" ? (
-            <Field label={t.auth.password}>
+          <Field label={t.auth.password}>
               <div className="relative">
                 <Input
                   type={showPassword ? "text" : "password"}
@@ -140,7 +119,6 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
                 </button>
               </div>
             </Field>
-          ) : null}
           {mode === "signup" ? (
             <>
               <div className="grid gap-2">
@@ -178,28 +156,18 @@ export function AuthCard({ mode }: { mode: "login" | "signup" | "forgot" }) {
             </label>
           ) : null}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
-          {forgotNotice ? <Notice>{forgotNotice}</Notice> : null}
           <Button type="submit" disabled={busy}>
-            {busy ? t.app.saving : mode === "login" ? t.auth.login : mode === "signup" ? t.auth.signup : t.auth.reset}
+            {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
           </Button>
         </form>
-        {mode !== "forgot" ? (
-          <>
-            <Button type="button" variant="secondary" onClick={() => setGoogleNotice(true)}>
-              {t.auth.google}
-            </Button>
-            {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
-          </>
-        ) : null}
+        <>
+          <Button type="button" variant="secondary" onClick={() => setGoogleNotice(true)}>
+            {t.auth.google}
+          </Button>
+          {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
+        </>
         <div className="flex flex-wrap gap-3 text-sm text-muted">
-          {mode === "login" ? (
-            <>
-              <Link href="/signup">{t.auth.noAccount}</Link>
-              <Link href="/forgot-password">{t.auth.forgot}</Link>
-            </>
-          ) : (
-            <Link href="/login">{t.auth.hasAccount}</Link>
-          )}
+          {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
           <Link href="/">{t.auth.backHome}</Link>
         </div>
       </div>

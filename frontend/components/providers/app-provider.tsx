@@ -150,6 +150,7 @@ interface AppContextValue {
   collections: Collection[];
   dashboard: DashboardPrefs;
   error: string | null;
+  fileUploadsEnabled: boolean;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
   signup: (name: string, email: string, password: string) => Promise<string | null>;
@@ -294,6 +295,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     recent_views: [],
   });
   const [error, setError] = useState<string | null>(null);
+  const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
 
   const applyUser = useCallback((next: ApiUser) => {
     setUser({
@@ -377,6 +379,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (cachedTheme) setThemeState(cachedTheme);
       if (cachedLocale) setLocaleState(cachedLocale);
       try {
+        const health = await apiFetch<{ file_uploads_enabled?: boolean }>("/api/health");
+        if (typeof health.file_uploads_enabled === "boolean") {
+          setFileUploadsEnabled(health.file_uploads_enabled);
+        }
+      } catch {
+        // Default to enabled when health is unreachable (local API).
+      }
+      try {
         if (!getAccessToken() && !getRefreshToken()) return;
         const me = await apiFetch<ApiUser>("/api/auth/me");
         applyUser(me);
@@ -450,6 +460,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     collections,
     dashboard,
     error,
+    fileUploadsEnabled,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
     signup: async (name, email, password) => {

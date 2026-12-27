@@ -79,4 +79,5 @@ def health() -> dict:
         "google_oauth_configured": settings.google_oauth_configured,
         "ai_configured": settings.ai_configured,
         "transcription_configured": settings.transcription_configured,
+        "file_uploads_enabled": settings.file_uploads_enabled,
     }

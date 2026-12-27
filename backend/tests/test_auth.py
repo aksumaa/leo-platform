@@ -1,3 +1,6 @@
+from app.api.auth import PASSWORD_RESET_UNAVAILABLE
+
+
 def test_register_login_me_refresh_logout(client):
     register = client.post(
         "/api/auth/register",
@@ -98,6 +101,16 @@ def test_onboarding_and_dashboard_preferences(client):
     assert recent.status_code == 200
     assert recent.json()["recent_views"][0]["title"] == "Morning thought"
 
+
+def test_password_reset_disabled(client):
     forgot = client.post("/api/auth/forgot-password", json={"email": "onboard@example.com"})
-    assert forgot.status_code == 200
-    assert "reset_token" in forgot.json()
+    assert forgot.status_code == 503
+    assert forgot.json()["detail"] == PASSWORD_RESET_UNAVAILABLE
+    assert "reset_token" not in forgot.json()
+
+    reset = client.post(
+        "/api/auth/reset-password",
+        json={"token": "01234567890123456789012345678901", "password": "newpass123"},
+    )
+    assert reset.status_code == 503
+    assert reset.json()["detail"] == PASSWORD_RESET_UNAVAILABLE

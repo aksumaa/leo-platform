@@ -12,7 +12,7 @@ import type { Note, NoteType } from "@/lib/types";
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
 
 export function NoteEditor({ note, initialType }: { note?: Note; initialType?: NoteType }) {
-  const { t, libraries, createNote, updateNote, deleteNote, fileUrl } = useApp();
+  const { t, libraries, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
@@ -168,13 +168,14 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
           <Input value={url} onChange={(event) => setUrl(event.target.value)} />
         </Field>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
-          {t.app.attach}
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => void toggleRecord()}>
-          {recording ? t.app.voiceStop : t.app.voiceRecord}
-        </Button>
+      {fileUploadsEnabled ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
+            {t.app.attach}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => void toggleRecord()}>
+            {recording ? t.app.voiceStop : t.app.voiceRecord}
+          </Button>
         <Button
           type="button"
           variant="ghost"
@@ -197,6 +198,10 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
               setMessage(t.app.transcribeUnavailable);
               return;
             }
+            if (!fileUploadsEnabled) {
+              setMessage(t.app.uploadsComingSoon);
+              return;
+            }
             const form = new FormData();
             form.append("file", file);
             void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form })
@@ -209,16 +214,19 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
         >
           {t.app.transcribe}
         </Button>
-        <input
-          ref={fileRef}
-          type="file"
-          className="hidden"
-          onChange={(event) => {
-            const next = event.target.files?.[0];
-            if (next) onFile(next);
-          }}
-        />
-      </div>
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            onChange={(event) => {
+              const next = event.target.files?.[0];
+              if (next) onFile(next);
+            }}
+          />
+        </div>
+      ) : (
+        <Notice>{t.app.uploadsComingSoon}</Notice>
+      )}
       {previewUrl && mimeType?.startsWith("image/") ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previewUrl} alt={fileName || title} className="max-h-80 rounded-2xl border border-line" />

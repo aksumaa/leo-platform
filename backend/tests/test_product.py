@@ -36,8 +36,8 @@ def test_assistant_retrieves_only_own_thought(client):
     assert all(source["title"] != "River memory" for source in other_sources)
 
 
-def test_search_outline_export_and_reset(client):
-    email, headers = _register(client)
+def test_search_outline_export_and_journey(client):
+    _, headers = _register(client)
     thought = client.post(
         "/api/thoughts",
         headers=headers,
@@ -94,15 +94,7 @@ def test_search_outline_export_and_reset(client):
     goal = client.post("/api/learning-items", headers=headers, json={"title": "Review 10 words", "category": "goal"})
     assert goal.status_code == 201
 
-    forgot = client.post("/api/auth/forgot-password", json={"email": email})
-    assert forgot.status_code == 200
-    token = forgot.json().get("reset_token")
-    assert token
-    reset = client.post("/api/auth/reset-password", json={"token": token, "password": "newpass123"})
-    assert reset.status_code == 200
-    login = client.post("/api/auth/login", json={"email": email, "password": "newpass123"})
-    assert login.status_code == 200
-    again = client.get("/api/thoughts", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    again = client.get("/api/thoughts", headers=headers)
     assert any(item["id"] == thought_id for item in again.json()["items"])
 
 

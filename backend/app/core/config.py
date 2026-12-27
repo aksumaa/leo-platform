@@ -136,6 +136,12 @@ class Settings(BaseSettings):
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
 
+    @property
+    def file_uploads_enabled(self) -> bool:
+        if os.getenv("VERCEL") and self.storage_backend != "s3":
+            return False
+        return True
+
 
 @lru_cache
 def get_settings() -> Settings:
