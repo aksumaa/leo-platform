@@ -1,11 +1,21 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
-import { apiFetch, isRequestTimeout } from "@/lib/client";
+import { apiFetch } from "@/lib/client";
+import {
+  DEFAULT_MAX_AUDIO_BYTES,
+  fill,
+  formatMegabytes,
+  microphoneError,
+  pickRecordingType,
+  recordingFile,
+  transcribeAudio,
+  voiceError,
+} from "@/lib/voice";
 
 interface BrowserSpeech {
   lang: string;
@@ -31,6 +41,8 @@ export default function LearningPage() {
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
+  const [speakingClip, setSpeakingClip] = useState<File | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
   const due = vocab.filter((item) => item.difficulty !== "known");
   const known = vocab.filter((item) => item.difficulty === "review" || item.difficulty === "known").length;
   const card = vocab[cardIndex % Math.max(vocab.length, 1)];
@@ -70,33 +82,70 @@ export default function LearningPage() {
     setNotice(last?.content ?? t.app.assistantUnavailable);
   }
 
+  useEffect(
+    () => () => {
+      const recorder = mediaRef.current;
+      if (!recorder) return;
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") recorder.stop();
+      recorder.stream.getTracks().forEach((track) => track.stop());
+    },
+    [],
+  );
+
+  async function transcribeSpeaking() {
+    if (!speakingClip || transcribing) return;
+    setTranscribing(true);
+    setNotice(null);
+    try {
+      const result = await transcribeAudio(speakingClip, "en");
+      setSpeaking(result.transcript);
+      setSpeakingClip(null);
+    } catch (err) {
+      const kind = voiceError(err, "transcriptionFailed");
+      setNotice(fill(t.voice.errors[kind], { size: formatMegabytes(DEFAULT_MAX_AUDIO_BYTES) }));
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
   async function toggleRecord() {
     if (recording) {
       mediaRef.current?.stop();
       setRecording(false);
       return;
     }
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setNotice(t.app.voiceUnsupported);
       return;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const recorder = new MediaRecorder(stream);
+    let stream: MediaStream;
+    let recorder: MediaRecorder;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setNotice(t.voice.errors[microphoneError(err)]);
+      return;
+    }
+    try {
+      const mimeType = pickRecordingType();
+      recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48_000 });
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      setNotice(t.app.voiceUnsupported);
+      return;
+    }
+    setSpeakingClip(null);
     chunksRef.current = [];
     recorder.ondataavailable = (event) => chunksRef.current.push(event.data);
     recorder.onstop = () => {
       stream.getTracks().forEach((track) => track.stop());
-      const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-      const form = new FormData();
-      form.append("file", new File([blob], "speaking.webm", { type: "audio/webm" }));
-      const transcribe = () => {
-        void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form, onRetry: transcribe })
-          .then((result) => setSpeaking(result.transcript))
-          .catch((err: unknown) => {
-            if (!isRequestTimeout(err)) setNotice(t.app.transcribeUnavailable);
-          });
-      };
-      transcribe();
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+      if (blob.size === 0) {
+        setNotice(t.voice.errors.emptyRecording);
+        return;
+      }
+      setSpeakingClip(recordingFile(blob, "speaking"));
     };
     const speechWindow = window as Window & {
       SpeechRecognition?: new () => BrowserSpeech;
@@ -218,6 +267,20 @@ export default function LearningPage() {
             <Button variant="secondary" onClick={() => void toggleRecord()}>
               {recording ? t.app.voiceStop : t.app.speakingPractice}
             </Button>
+            {speakingClip ? (
+              <div className="grid gap-2">
+                <p className="text-sm text-muted">{t.voice.speakingReady}</p>
+                <p className="text-xs text-muted">{t.voice.consent}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => void transcribeSpeaking()} disabled={transcribing}>
+                    {transcribing ? t.voice.transcribing : t.voice.transcribe}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setSpeakingClip(null)} disabled={transcribing}>
+                    {t.voice.discard}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <Textarea value={speaking} onChange={(event) => setSpeaking(event.target.value)} />
             <Button onClick={() => void savePractice("speaking", "Speaking practice", speaking)}>{t.app.savePractice}</Button>
           </div>

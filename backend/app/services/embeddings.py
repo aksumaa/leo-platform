@@ -7,6 +7,7 @@ import re
 import httpx
 
 from app.core.config import get_settings
+from app.core.providers import provider_for_url
 
 DIM = 1536
 TOKEN_RE = re.compile(r"[A-Za-zА-Яа-яЁё0-9']+")
@@ -47,6 +48,9 @@ def embed_text(text: str) -> tuple[list[float], str]:
     settings = get_settings()
     use_provider = settings.embedding_provider in {"auto", "openai", "openai-compatible"} and settings.ai_configured
     if settings.embedding_provider == "local":
+        use_provider = False
+    provider = provider_for_url(settings.ai_base_url)
+    if settings.embedding_provider == "auto" and provider and provider.name not in {"openai", "openrouter"}:
         use_provider = False
     if use_provider:
         try:

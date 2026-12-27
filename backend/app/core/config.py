@@ -4,9 +4,21 @@ from functools import lru_cache
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.providers import (
+    DEFAULT_AI_MODEL,
+    DEFAULT_TRANSCRIPTION_MODEL,
+    OPENAI_BASE_URL,
+    clean_base_url,
+    clean_value,
+    provider_for_key,
+    provider_for_name,
+    provider_for_url,
+)
+
 UNSAFE_JWT_SECRETS = {"", "dev-only-change-me", "replace-with-a-long-random-secret"}
 LOCAL_PUBLIC_URL = "http://localhost:3000"
 LOCAL_STORAGE_DIRS = {"./storage", "storage"}
+VERCEL_AUDIO_LIMIT_BYTES = 4 * 1024 * 1024
 
 
 def normalize_database_url(url: str) -> str:
@@ -70,8 +82,12 @@ class Settings(BaseSettings):
 
     transcription_provider: str = "openai-compatible"
     transcription_api_key: str = ""
-    transcription_base_url: str = "https://api.openai.com/v1"
+    transcription_base_url: str = ""
     transcription_model: str = "whisper-1"
+    transcription_timeout_seconds: float = 90
+    transcription_max_bytes: int = 26_214_400
+    transcription_rate_limit: int = 20
+    transcription_rate_window_seconds: int = 3600
 
     smtp_host: str = ""
     smtp_port: int = 587
@@ -104,9 +120,43 @@ class Settings(BaseSettings):
         if os.getenv("VERCEL") and self.storage_backend == "local" and self.storage_dir in LOCAL_STORAGE_DIRS:
             self.storage_dir = "/tmp/leo-storage"
 
+        self._apply_provider_defaults()
+
         if (os.getenv("VERCEL") or self.app_env == "production") and self.jwt_secret in UNSAFE_JWT_SECRETS:
             raise ValueError("JWT_SECRET must be set to a unique production secret")
         return self
+
+    def _apply_provider_defaults(self) -> None:
+        self.ai_api_key = clean_value(self.ai_api_key)
+        self.ai_provider = clean_value(self.ai_provider).lower() or "openai-compatible"
+        self.ai_base_url = clean_base_url(self.ai_base_url) or OPENAI_BASE_URL
+        self.ai_model = clean_value(self.ai_model) or DEFAULT_AI_MODEL
+        self.transcription_api_key = clean_value(self.transcription_api_key)
+        self.transcription_base_url = clean_base_url(self.transcription_base_url)
+        self.transcription_model = clean_value(self.transcription_model) or DEFAULT_TRANSCRIPTION_MODEL
+
+        provider = provider_for_key(self.ai_api_key) or provider_for_name(self.ai_provider)
+        if provider and provider.name != "openai" and self.ai_base_url == OPENAI_BASE_URL:
+            self.ai_base_url = provider.base_url
+        provider = provider_for_url(self.ai_base_url)
+        if provider:
+            if provider.name == "anthropic":
+                self.ai_provider = "anthropic"
+            if self.ai_model == DEFAULT_AI_MODEL:
+                self.ai_model = provider.chat_model
+
+        speech_key = self.transcription_api_key or ("" if self.ai_provider == "anthropic" else self.ai_api_key)
+        speech = provider_for_key(speech_key) or provider_for_name(self.transcription_provider)
+        if speech and speech.name != "openai" and self.transcription_base_url in {"", OPENAI_BASE_URL}:
+            self.transcription_base_url = speech.base_url
+        elif not self.transcription_base_url and self.transcription_api_key.startswith("sk-") and provider:
+            self.transcription_base_url = OPENAI_BASE_URL
+        elif self.transcription_base_url == OPENAI_BASE_URL and not self.transcription_api_key and provider:
+            # The old example value pointed at OpenAI even when AI_BASE_URL named another provider.
+            self.transcription_base_url = self.ai_base_url
+        speech = provider_for_url(self.transcription_base_url or self.ai_base_url)
+        if speech and speech.transcription_model and self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL:
+            self.transcription_model = speech.transcription_model
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -133,8 +183,33 @@ class Settings(BaseSettings):
         return bool(self.ai_api_key.strip())
 
     @property
+    def transcription_key(self) -> str:
+        if self.transcription_api_key.strip():
+            return self.transcription_api_key.strip()
+        if self.ai_provider == "anthropic":
+            return ""
+        return self.ai_api_key.strip()
+
+    @property
+    def transcription_url(self) -> str:
+        base = self.transcription_base_url.strip()
+        if not base and self.ai_provider != "anthropic":
+            base = self.ai_base_url.strip()
+        return base.rstrip("/")
+
+    @property
+    def transcription_limit_bytes(self) -> int:
+        limit = max(1, min(self.transcription_max_bytes, self.max_upload_bytes))
+        if os.getenv("VERCEL"):
+            # Vercel rejects request bodies above about 4.5 MB.
+            limit = min(limit, VERCEL_AUDIO_LIMIT_BYTES)
+        return limit
+
+    @property
     def transcription_configured(self) -> bool:
-        return bool((self.transcription_api_key or self.ai_api_key).strip())
+        if self.transcription_provider.strip().lower() in {"none", "off", "disabled"}:
+            return False
+        return bool(self.transcription_key and self.transcription_url)
 
     @property
     def smtp_configured(self) -> bool:
@@ -145,6 +220,14 @@ class Settings(BaseSettings):
         if os.getenv("VERCEL") and self.storage_backend != "s3":
             return False
         return True
+
+    @property
+    def audio_storage_enabled(self) -> bool:
+        if not self.file_uploads_enabled:
+            return False
+        if self.storage_backend == "s3":
+            return bool(self.s3_bucket.strip() and self.s3_access_key.strip() and self.s3_secret_key.strip())
+        return self.storage_backend == "local"
 
 
 @lru_cache

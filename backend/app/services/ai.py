@@ -1,9 +1,20 @@
 from __future__ import annotations
 
+import logging
+import re
+
 import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import get_settings
+
+logger = logging.getLogger("leo.ai")
+_resolved_models: dict[str, str] = {}
+NON_CHAT_WORDS = (
+    "embed", "whisper", "tts", "audio", "image", "guard", "moderation", "transcri", "realtime",
+    "dall-e", "veo", "imagen", "speech", "rerank", "search", "robotics", "lyria", "aqa", "orpheus",
+)
+PREFERRED_CHAT_WORDS = ("flash", "mini", "gpt-oss", "llama", "haiku", "qwen", "instruct")
 
 SYSTEM_PROMPT = """You are LEO, a private personal knowledge assistant.
 Answer only from the retrieved personal materials supplied in the context.
@@ -33,24 +44,97 @@ def complete(messages: list[dict[str, str]], *, temperature: float = 0.2) -> str
     return _openai_compatible(messages, temperature)
 
 
+def provider_error_code(response: httpx.Response) -> str:
+    """Return a short, non-secret error identifier from a provider response."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return ""
+    if isinstance(payload, list) and payload:
+        payload = payload[0]
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(error, dict):
+        return ""
+    for key in ("code", "type", "status"):
+        value = error.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", value):
+            return value
+    return ""
+
+
+def _rejection(response: httpx.Response) -> HTTPException:
+    code = provider_error_code(response)
+    reason = f"{response.status_code} {code}".strip()
+    logger.warning("AI provider rejected the request: %s", reason)
+    return HTTPException(status_code=502, detail=f"The AI provider rejected the request ({reason})")
+
+
+def _chat(model: str, messages: list[dict[str, str]], temperature: float | None) -> httpx.Response:
+    settings = get_settings()
+    body: dict = {"model": model, "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages]}
+    if temperature is not None:
+        body["temperature"] = temperature
+    try:
+        return httpx.post(
+            f"{settings.ai_base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+            json=body,
+            timeout=60,
+        )
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="The AI provider took too long to respond") from None
+    except httpx.HTTPError as exc:
+        logger.warning("AI provider unreachable: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="The AI provider could not be reached") from None
+
+
+def _fallback_model(current: str) -> str | None:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{settings.ai_base_url.rstrip('/')}/models",
+            headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+            timeout=10,
+        )
+        if response.status_code >= 400:
+            return None
+        ids = [str(item.get("id", "")).removeprefix("models/") for item in response.json().get("data", [])]
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    candidates = [
+        model
+        for model in ids
+        if model and model != current and not any(word in model.lower() for word in NON_CHAT_WORDS)
+    ]
+    for preferred in PREFERRED_CHAT_WORDS:
+        for model in candidates:
+            if preferred in model.lower():
+                return model
+    return candidates[0] if candidates else None
+
+
 def _openai_compatible(messages: list[dict[str, str]], temperature: float) -> str:
     settings = get_settings()
-    response = httpx.post(
-        f"{settings.ai_base_url.rstrip('/')}/chat/completions",
-        headers={"Authorization": f"Bearer {settings.ai_api_key}"},
-        json={
-            "model": settings.ai_model,
-            "temperature": temperature,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
-        },
-        timeout=60,
-    )
+    model = _resolved_models.get(settings.ai_model, settings.ai_model)
+    response = _chat(model, messages, temperature)
+    if response.status_code == 400 and "temperature" in response.text.lower():
+        response = _chat(model, messages, None)
+    if response.status_code in {400, 404} and "model" in response.text.lower():
+        fallback = _fallback_model(model)
+        if fallback:
+            retry = _chat(fallback, messages, None)
+            if retry.status_code < 400:
+                _resolved_models[settings.ai_model] = fallback
+                response = retry
     if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail="The AI provider rejected the request")
-    payload = response.json()
+        raise _rejection(response)
     try:
-        return payload["choices"][0]["message"]["content"].strip()
-    except (KeyError, IndexError, TypeError) as exc:
+        payload = response.json()
+        content = payload["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+        return content.strip()
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=502, detail="The AI provider returned an unexpected response") from exc
 
 
@@ -79,7 +163,7 @@ def _anthropic(messages: list[dict[str, str]], temperature: float) -> str:
         timeout=60,
     )
     if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail="The AI provider rejected the request")
+        raise _rejection(response)
     payload = response.json()
     try:
         return "".join(block.get("text", "") for block in payload["content"]).strip()

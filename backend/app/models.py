@@ -208,6 +208,8 @@ class Thought(TimestampMixin, Base):
     url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(1536), nullable=True)
     embedding_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    detected_language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source_filename: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="thoughts")
     library: Mapped[Library | None] = relationship(back_populates="thoughts")
@@ -401,3 +403,12 @@ class KnowledgeLink(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user: Mapped[User] = relationship(back_populates="knowledge_links")
+
+
+class TranscriptionUsage(Base):
+    __tablename__ = "transcription_usage"
+    __table_args__ = (Index("ix_transcription_usage_user_created", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
