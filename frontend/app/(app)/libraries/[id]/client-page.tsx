@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -154,7 +155,7 @@ export default function LibraryDetailPage() {
                   if (!file) return;
                   void uploadDocument(file, library.id)
                     .then(() => setMessage(t.app.saved))
-                    .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.saveFailed));
+                    .catch((err: unknown) => setMessage(inlineError(err, t.app.saveFailed)));
                 }}
               />
             </label>

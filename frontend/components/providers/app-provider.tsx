@@ -164,6 +164,7 @@ interface AppContextValue {
   collections: Collection[];
   dashboard: DashboardPrefs;
   error: string | null;
+  workspaceLoading: boolean;
   sessionError: string | null;
   retrySession: () => void;
   fileUploadsEnabled: boolean;
@@ -324,6 +325,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [error, setError] = useState<string | null>(null);
   const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
   const localeRef = useRef<Locale>("en");
@@ -413,11 +415,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadWorkspace = useCallback(async () => {
     const pending = loadData();
     const generation = loadGeneration.current;
+    setWorkspaceLoading(true);
     try {
       await pending;
       if (generation === loadGeneration.current) setError(null);
     } catch (err) {
       if (generation === loadGeneration.current) setError(workspaceLoadMessage(err));
+    } finally {
+      if (generation === loadGeneration.current) setWorkspaceLoading(false);
     }
   }, [loadData, workspaceLoadMessage]);
 
@@ -467,7 +472,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const me = await apiFetch<ApiUser>("/api/auth/me", LOCAL);
         if (cancelled) return;
         applyUser(me);
-        await loadWorkspace();
+        if (me.onboarding_complete) await loadWorkspace();
+        else void loadWorkspace();
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) {
@@ -543,6 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     collections,
     dashboard,
     error,
+    workspaceLoading,
     sessionError,
     retrySession,
     fileUploadsEnabled,
@@ -625,6 +632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       clearTokens();
       loadGeneration.current += 1;
+      setWorkspaceLoading(false);
       setError(null);
       setSessionError(null);
       setUser(null);

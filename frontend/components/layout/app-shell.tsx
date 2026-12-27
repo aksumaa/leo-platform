@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
 import { greetingForHour } from "@/lib/format";
@@ -44,7 +45,7 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace, sessionError, retrySession } =
+  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace, sessionError, retrySession, workspaceLoading } =
     useApp();
   const pathname = usePathname();
   const router = useRouter();
@@ -133,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       setCaptureOpen(false);
       setStatus(t.app.saved);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : t.app.saveFailed);
+      setStatus(inlineError(err, t.app.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -378,7 +379,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
             </div>
           ) : null}
-          {children}
+          {workspaceLoading ? <LoadingState label={t.app.loading} /> : children}
         </main>
       </div>
 

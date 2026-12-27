@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
@@ -21,7 +22,7 @@ export default function SettingsPage() {
       await updateProfile({ name: name.trim() });
       setStatus(t.app.saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.app.saveFailed);
+      setError(inlineError(err, t.app.saveFailed));
     }
   }
 

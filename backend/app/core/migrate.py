@@ -18,6 +18,7 @@ from app.core.config import Settings, get_settings
 MIGRATION_LOCK_ID = 87231402
 MIGRATION_LOCK_TIMEOUT = "60s"
 MIGRATION_CONNECT_TIMEOUT_SECONDS = 15
+HOSTED_DATABASE_VARS = ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING")
 
 
 class MigrationConfigError(RuntimeError):
@@ -34,16 +35,24 @@ def is_pooled_url(url: str) -> bool:
     return str(parsed.query.get("pgbouncer", "")).lower() in {"1", "true"}
 
 
+def neon_direct_url(url: str) -> str | None:
+    parsed = make_url(url)
+    host = (parsed.host or "").lower()
+    if not host.endswith(".neon.tech") or "-pooler." not in host:
+        return None
+    return parsed.set(host=host.replace("-pooler.", ".", 1)).render_as_string(hide_password=False)
+
+
 def migration_database_url(settings: Settings | None = None) -> str:
     settings = settings or get_settings()
     url = settings.database_url_unpooled
     if not url:
-        if os.getenv("VERCEL"):
+        if os.getenv("VERCEL") and not any(os.getenv(name) for name in HOSTED_DATABASE_VARS):
             raise MigrationConfigError(
-                "DATABASE_URL_UNPOOLED is not set. Set it to the direct (non-pooled) "
-                "PostgreSQL connection string for this Vercel environment."
+                "No database URL is set. Set DATABASE_URL and DATABASE_URL_UNPOOLED "
+                "for this Vercel environment."
             )
-        url = settings.database_url
+        url = neon_direct_url(settings.database_url) or settings.database_url
     if is_pooled_url(url):
         raise MigrationConfigError(
             "Migrations need a direct (non-pooled) PostgreSQL connection. "

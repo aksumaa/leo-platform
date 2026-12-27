@@ -42,10 +42,23 @@ def test_migrations_accept_non_pooling_alias(monkeypatch) -> None:
     assert migrate.migration_database_url(_settings()).startswith("postgresql+psycopg://user:pass@ep-example.")
 
 
-def test_vercel_requires_unpooled_url(monkeypatch) -> None:
+def test_neon_pooled_url_derives_direct_url(monkeypatch) -> None:
     monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("DATABASE_URL", POOLED)
+    assert migrate.migration_database_url(_settings()) == DIRECT.replace("postgresql://", "postgresql+psycopg://")
+
+
+def test_vercel_requires_a_database_url(monkeypatch) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    for name in migrate.HOSTED_DATABASE_VARS:
+        monkeypatch.delenv(name, raising=False)
     with pytest.raises(migrate.MigrationConfigError, match="DATABASE_URL_UNPOOLED"):
-        migrate.migration_database_url(_settings(database_url=DIRECT))
+        migrate.migration_database_url(_settings())
+
+
+def test_unknown_pooled_url_requires_unpooled_url() -> None:
+    with pytest.raises(migrate.MigrationConfigError, match="DATABASE_URL_UNPOOLED"):
+        migrate.migration_database_url(_settings(database_url="postgresql://user:pass@db.pooler.example.com:6543/leo"))
 
 
 def test_pooled_migration_url_is_rejected() -> None:
@@ -80,7 +93,7 @@ def test_production_runs_migrations(monkeypatch) -> None:
 def test_missing_unpooled_url_fails_deploy(monkeypatch) -> None:
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("VERCEL_ENV", "production")
-    monkeypatch.setattr(migrate, "get_settings", lambda: _settings())
+    monkeypatch.setattr(migrate, "get_settings", lambda: _settings(database_url_unpooled=POOLED))
     assert migrate.main() == 1
 
 

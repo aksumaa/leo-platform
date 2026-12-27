@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp, type AuthFailure } from "@/components/providers/app-provider";
@@ -171,6 +171,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
           ) : null}
           {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           <Button type="submit" disabled={busy}>
+            {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
             {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
           </Button>
         </form>

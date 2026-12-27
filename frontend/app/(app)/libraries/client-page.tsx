@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/providers/app-provider";
+import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -29,7 +30,7 @@ export default function LibrariesPage() {
       setOpen(false);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.app.saveFailed);
+      setError(inlineError(err, t.app.saveFailed));
     }
   }
 

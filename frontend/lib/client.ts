@@ -280,3 +280,9 @@ export function apiFetch<T>(path: string, init: ApiRequestInit = {}, retry = tru
 export function apiBlob(path: string, init: ApiRequestInit = {}): Promise<Blob> {
   return request(path, init, true, (response) => response.blob());
 }
+
+/** Message for an inline error slot. Timeouts are shown by the shared timeout banner. */
+export function inlineError(error: unknown, fallback: string): string | null {
+  if (isRequestTimeout(error)) return null;
+  return error instanceof Error ? error.message : fallback;
+}

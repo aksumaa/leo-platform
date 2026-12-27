@@ -114,3 +114,32 @@ test("onboarding, workspace actions, and session restore recover from timeouts",
   await expect(page.getByRole("heading", { name: "Retry library" })).toBeVisible();
   await session.release();
 });
+
+test("onboarding Continue shows loading and recovers from a server error", async ({ page }) => {
+  await page.goto("/signup");
+  await fillSignup(page, uniqueEmail());
+  await page.getByRole("button", { name: /Create account/i }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  await page.route("**/api/auth/me", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    calls += 1;
+    if (calls > 1) return route.fallback();
+    await gate;
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Unavailable" }) });
+  });
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("button", { name: "Saving" })).toBeDisabled();
+  release();
+  const alert = page.getByRole("alert").filter({ hasText: "Could not save" });
+  await expect(alert).toBeVisible();
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("2 / 5")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What do you want to use LEO for?" })).toBeVisible();
+});

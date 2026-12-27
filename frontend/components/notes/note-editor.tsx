@@ -6,7 +6,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
-import { apiFetch } from "@/lib/client";
+import { apiFetch, inlineError } from "@/lib/client";
 import type { Note, NoteType } from "@/lib/types";
 
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
@@ -67,7 +67,7 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
       const created = await createNote({ ...payload, content: content || title });
       router.push(`/thoughts/${created.id}`);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t.app.saveFailed);
+      setMessage(inlineError(err, t.app.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -209,7 +209,7 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
                 setContent((current) => current || result.transcript);
                 setMessage(t.app.saved);
               })
-              .catch((err: unknown) => setMessage(err instanceof Error ? err.message : t.app.transcribeUnavailable));
+              .catch((err: unknown) => setMessage(inlineError(err, t.app.transcribeUnavailable)));
           }}
         >
           {t.app.transcribe}

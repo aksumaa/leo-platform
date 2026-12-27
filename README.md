@@ -59,14 +59,14 @@ The repository deploys as one Vercel Services project. `vercel.json` builds `fro
 Set these project environment variables before the first production deploy:
 
 - `DATABASE_URL`: PostgreSQL with the `vector` and `pgcrypto` extensions enabled. On Neon, use the pooled (`-pooler`) connection string here.
-- `DATABASE_URL_UNPOOLED`: the direct (non-pooled) connection string for the same database. On Neon, this is the host without `-pooler`. `POSTGRES_URL_NON_POOLING` is accepted as an alias.
+- `DATABASE_URL_UNPOOLED`: the direct (non-pooled) connection string for the same database. On Neon, this is the host without `-pooler`. `POSTGRES_URL_NON_POOLING` is accepted as an alias. When unset, migrations derive the direct Neon URL from `DATABASE_URL`, or use `DATABASE_URL` itself when it is already direct.
 - `JWT_SECRET`: a unique secret
 - `APP_ENV=production`
 - `STORAGE_BACKEND=s3` plus `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, and `S3_REGION` for durable uploads
 
 Leave `NEXT_PUBLIC_API_URL` unset on Vercel. The production frontend calls same-origin `/api` routes. Redis is optional. AI, speech, SMTP, and Google OAuth stay optional and use the same backend variable names as `backend/.env.example`.
 
-On Vercel, the backend service runs `python -m app.core.migrate` during the deployment build step (see `vercel.json`). API instances do not migrate on startup. Migrations use `DATABASE_URL_UNPOOLED` and hold a transaction-scoped lock. A missing or pooled migration URL, or a failed migration, fails the deployment. `DATABASE_URL_UNPOOLED` and `JWT_SECRET` must be available to the build.
+On Vercel, the backend service runs `python -m app.core.migrate` during the deployment build step (see `vercel.json`). API instances do not migrate on startup. Migrations use a direct connection and hold a transaction-scoped lock. A missing or pooled migration URL, or a failed migration, fails the deployment. The database URL and `JWT_SECRET` must be available to the build.
 
 Preview deployments skip migrations so they cannot change a shared production database. To migrate a separate preview database, set `MIGRATE_ON_PREVIEW=true` and a preview `DATABASE_URL_UNPOOLED`.
 

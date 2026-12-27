@@ -7,7 +7,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/field";
-import { apiFetch, isRequestTimeout, type RetryAction } from "@/lib/client";
+import { apiFetch, type RetryAction, inlineError } from "@/lib/client";
 
 interface Source {
   type: string;
@@ -52,7 +52,7 @@ export default function AssistantPage() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      void load().catch((err: unknown) => setNotice(err instanceof Error ? err.message : t.app.saveFailed));
+      void load().catch((err: unknown) => setNotice(inlineError(err, t.app.saveFailed)));
       void apiFetch<{ generation_configured: boolean }>("/api/assistant/status", { timeoutHandling: "silent" })
         .then((status) => setConfigured(status.generation_configured))
         .catch(() => setConfigured(false));
@@ -82,7 +82,7 @@ export default function AssistantPage() {
       const last = conversation.messages.at(-1);
       if (last?.kind === "retrieved") setNotice(t.app.assistantUnavailable);
     } catch (err) {
-      setNotice(isRequestTimeout(err) ? null : err instanceof Error ? err.message : t.app.saveFailed);
+      setNotice(inlineError(err, t.app.saveFailed));
     } finally {
       setBusy(false);
     }

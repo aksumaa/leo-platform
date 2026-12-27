@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
-import { apiFetch, type RetryAction } from "@/lib/client";
+import { apiFetch, type RetryAction, inlineError } from "@/lib/client";
 
 interface Node {
   id: string;
@@ -51,7 +51,7 @@ export default function ConnectionsPage() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      void load().catch((err: unknown) => setError(err instanceof Error ? err.message : t.app.saveFailed));
+      void load().catch((err: unknown) => setError(inlineError(err, t.app.saveFailed)));
     }, 0);
     return () => window.clearTimeout(handle);
     // Load the graph once when the page opens.

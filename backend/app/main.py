@@ -1,11 +1,16 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, studio, thoughts, voice
 from app.core.config import get_settings
 from app.core.redis import get_redis
 
 settings = get_settings()
+logger = logging.getLogger("leo")
 
 app = FastAPI(
     title="LEO API",
@@ -53,6 +58,12 @@ app.include_router(voice.router, prefix="/api/v1")
 @app.on_event("startup")
 def on_startup() -> None:
     get_redis()
+
+
+@app.exception_handler(OperationalError)
+def database_unavailable(_request: Request, exc: OperationalError) -> JSONResponse:
+    logger.error("Database request failed: %s", type(exc.orig).__name__)
+    return JSONResponse(status_code=503, content={"detail": "The database is temporarily unavailable. Try again."})
 
 
 @app.get("/api/health")
