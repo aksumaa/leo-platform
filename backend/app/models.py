@@ -133,7 +133,7 @@ class DashboardPreference(Base):
 
 class Library(TimestampMixin, Base):
     __tablename__ = "libraries"
-    __table_args__ = (Index("ix_libraries_user_id", "user_id"),)
+    __table_args__ = (Index("ix_libraries_user_id", "user_id"), Index("ix_libraries_visibility", "visibility"))
 
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -451,4 +451,93 @@ class TelegramUpdate(Base):
     __table_args__ = (Index("ix_telegram_updates_created_at", "created_at"),)
 
     update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class LibraryMember(Base):
+    __tablename__ = "library_members"
+    __table_args__ = (
+        CheckConstraint("role IN ('viewer', 'editor')", name="ck_library_members_role"),
+        Index("ix_library_members_user_id", "user_id"),
+    )
+
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), default="viewer", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class LibraryInvite(Base):
+    __tablename__ = "library_invites"
+    __table_args__ = (
+        CheckConstraint("role IN ('viewer', 'editor')", name="ck_library_invites_role"),
+        UniqueConstraint("token_hash", name="uq_library_invites_token_hash"),
+        Index("ix_library_invites_library_id", "library_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), default="viewer", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class LibraryBlock(Base):
+    __tablename__ = "library_blocks"
+    __table_args__ = (Index("ix_library_blocks_user_id", "user_id"),)
+
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ContentLike(Base):
+    __tablename__ = "content_likes"
+    __table_args__ = (
+        CheckConstraint("(library_id IS NULL) <> (thought_id IS NULL)", name="ck_content_likes_target"),
+        UniqueConstraint("user_id", "library_id", name="uq_content_likes_library"),
+        UniqueConstraint("user_id", "thought_id", name="uq_content_likes_thought"),
+        Index("ix_content_likes_library_id", "library_id"),
+        Index("ix_content_likes_thought_id", "thought_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    library_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=True)
+    thought_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ContentSave(Base):
+    """A bookmark that points at the original library or note."""
+
+    __tablename__ = "content_saves"
+    __table_args__ = (
+        CheckConstraint("(library_id IS NULL) <> (thought_id IS NULL)", name="ck_content_saves_target"),
+        UniqueConstraint("user_id", "library_id", name="uq_content_saves_library"),
+        UniqueConstraint("user_id", "thought_id", name="uq_content_saves_thought"),
+        Index("ix_content_saves_library_id", "library_id"),
+        Index("ix_content_saves_thought_id", "thought_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    library_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=True)
+    thought_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class LibraryReport(Base):
+    __tablename__ = "library_reports"
+    __table_args__ = (
+        UniqueConstraint("library_id", "user_id", name="uq_library_reports_user"),
+        Index("ix_library_reports_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

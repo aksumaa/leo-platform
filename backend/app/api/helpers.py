@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models import Book, Collection, Document, Library, Tag, Thought, User
+from app.services.permissions import ADD, MANAGE, OWN, READ, can_access, require_access
 
 
 def not_found(detail: str = "Not found") -> HTTPException:
@@ -11,41 +12,39 @@ def not_found(detail: str = "Not found") -> HTTPException:
 
 
 def get_owned_library(db: Session, user: User, library_id: UUID) -> Library:
-    library = db.get(Library, library_id)
-    if library is None or library.user_id != user.id:
-        raise not_found("Library not found")
-    return library
+    return require_access(db, user, Library, library_id, MANAGE, "Library not found")
+
+
+def get_library_for(db: Session, user: User, library_id: UUID, action: str = READ) -> Library:
+    return require_access(db, user, Library, library_id, action, "Library not found")
 
 
 def get_owned_collection(db: Session, user: User, collection_id: UUID) -> Collection:
-    collection = db.get(Collection, collection_id)
-    if collection is None:
-        raise not_found("Collection not found")
-    library = db.get(Library, collection.library_id)
-    if library is None or library.user_id != user.id:
-        raise not_found("Collection not found")
-    return collection
+    return require_access(db, user, Collection, collection_id, MANAGE, "Collection not found")
+
+
+def get_collection_for(db: Session, user: User, collection_id: UUID, action: str = READ) -> Collection:
+    return require_access(db, user, Collection, collection_id, action, "Collection not found")
 
 
 def get_owned_thought(db: Session, user: User, thought_id: UUID) -> Thought:
-    thought = db.get(Thought, thought_id)
-    if thought is None or thought.user_id != user.id:
-        raise not_found("Thought not found")
-    return thought
+    return require_access(db, user, Thought, thought_id, OWN, "Thought not found")
+
+
+def get_thought_for(db: Session, user: User, thought_id: UUID, action: str = READ) -> Thought:
+    return require_access(db, user, Thought, thought_id, action, "Thought not found")
 
 
 def get_owned_document(db: Session, user: User, document_id: UUID) -> Document:
-    document = db.get(Document, document_id)
-    if document is None or document.user_id != user.id:
-        raise not_found("Document not found")
-    return document
+    return require_access(db, user, Document, document_id, OWN, "Document not found")
+
+
+def get_document_for(db: Session, user: User, document_id: UUID, action: str = READ) -> Document:
+    return require_access(db, user, Document, document_id, action, "Document not found")
 
 
 def get_owned_book(db: Session, user: User, book_id: UUID) -> Book:
-    book = db.get(Book, book_id)
-    if book is None or book.user_id != user.id:
-        raise not_found("Book not found")
-    return book
+    return require_access(db, user, Book, book_id, OWN, "Book not found")
 
 
 def thought_out(thought: Thought) -> dict:
@@ -66,6 +65,16 @@ def thought_out(thought: Thought) -> dict:
         "created_at": thought.created_at,
         "updated_at": thought.updated_at,
     }
+
+
+def visible_thought(db: Session, user: User, thought: Thought) -> dict:
+    """Serialize a note without exposing the author's private details to other readers."""
+    data = thought_out(thought)
+    if thought.user_id != user.id:
+        data["is_favorite"] = False
+        if thought.document_id and not can_access(db, user, db.get(Document, thought.document_id)):
+            data["document_id"] = None
+    return data
 
 
 def sync_tags(db: Session, user: User, thought: Thought, names: list[str]) -> None:
@@ -92,10 +101,10 @@ def ensure_library_links(
     collection_id: UUID | None,
 ) -> tuple[UUID | None, UUID | None]:
     if collection_id is not None:
-        collection = get_owned_collection(db, user, collection_id)
+        collection = get_collection_for(db, user, collection_id, ADD)
         if library_id is not None and collection.library_id != library_id:
             raise HTTPException(status_code=400, detail="Collection does not belong to that library")
         return collection.library_id, collection.id
     if library_id is not None:
-        get_owned_library(db, user, library_id)
+        get_library_for(db, user, library_id, ADD)
     return library_id, None

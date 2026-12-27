@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Clock3,
+  Compass,
   GraduationCap,
   Heart,
   Home,
@@ -27,6 +28,7 @@ import {
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
+import { clearReturnPath, rememberReturnPath } from "@/lib/sharing";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
 import { greetingForHour } from "@/lib/format";
@@ -36,6 +38,7 @@ const icons = {
   thoughts: BookOpen,
   memories: Heart,
   libraries: Library,
+  explore: Compass,
   books: NotebookPen,
   learning: GraduationCap,
   assistant: MessageSquare,
@@ -68,9 +71,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || sessionError) return;
+    if (!user || !user.onboardingComplete) rememberReturnPath(pathname);
+    else clearReturnPath(pathname);
     if (!user) router.replace("/login");
     else if (!user.onboardingComplete) router.replace("/onboarding");
-  }, [ready, user, router, sessionError]);
+  }, [ready, user, router, sessionError, pathname]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -107,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/thoughts", key: "thoughts", label: t.nav.knowledge },
     { href: "/memories", key: "memories", label: t.nav.memories },
     { href: "/libraries", key: "libraries", label: t.nav.libraries },
+    { href: "/explore", key: "explore", label: t.sharing.explore },
     { href: "/books", key: "books", label: t.nav.books },
     { href: "/learning", key: "learning", label: t.nav.learningSpace },
     { href: "/assistant", key: "assistant", label: t.nav.assistant },
@@ -152,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={`min-h-screen lg:grid ${collapsed ? "lg:grid-cols-[88px_1fr]" : "lg:grid-cols-[260px_1fr]"}`}>
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-line bg-surface/90 p-4 backdrop-blur-xl transition lg:static ${collapsed ? "lg:w-[88px]" : "lg:w-auto"} ${open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col overflow-y-auto border-r border-line bg-surface/90 p-4 backdrop-blur-xl transition lg:static ${collapsed ? "lg:w-[88px]" : "lg:w-auto"} ${open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className="mb-6 flex items-center justify-between gap-2">
           <Logo href="/dashboard" compact={collapsed} />

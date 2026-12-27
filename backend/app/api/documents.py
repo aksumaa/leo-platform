@@ -5,13 +5,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.helpers import ensure_library_links, get_owned_document
+from app.api.helpers import ensure_library_links, get_document_for, get_library_for
 from app.core.database import get_db
 from app.core.redis import enqueue_job
 from app.deps import get_current_user
 from app.models import Document, User
 from app.schemas import DocumentOut
 from app.services.extraction import extract_text
+from app.services.permissions import DELETE, access_scope, allowed
 from app.services.storage import delete_bytes, read_bytes, require_file_uploads, store_bytes, validate_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -59,10 +60,12 @@ def list_documents(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[Document]:
-    query = db.query(Document).filter(Document.user_id == user.id)
     if library_id:
-        query = query.filter(Document.library_id == library_id)
-    return query.order_by(Document.created_at.desc()).all()
+        get_library_for(db, user, library_id)
+        query = db.query(Document).filter(Document.library_id == library_id)
+    else:
+        query = db.query(Document).filter(access_scope(user, Document))
+    return allowed(db, user, query.order_by(Document.created_at.desc()).all())
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
@@ -71,7 +74,7 @@ def get_document(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Document:
-    return get_owned_document(db, user, document_id)
+    return get_document_for(db, user, document_id)
 
 
 @router.get("/{document_id}/file")
@@ -80,7 +83,7 @@ def download_document(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Response:
-    document = get_owned_document(db, user, document_id)
+    document = get_document_for(db, user, document_id)
     data = read_bytes(document.storage_key)
     return Response(
         content=data,
@@ -99,7 +102,7 @@ def delete_document(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
-    document = get_owned_document(db, user, document_id)
+    document = get_document_for(db, user, document_id, DELETE)
     delete_bytes(document.storage_key)
     db.delete(document)
     db.commit()

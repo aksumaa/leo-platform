@@ -327,7 +327,7 @@ test("another user cannot see a voice note", async ({ page, request }) => {
   const other = await createUser(request);
   await signIn(page, other);
   await page.goto(`/thoughts/${note.id}`);
-  await expect(page.getByText("Your ideas start here.")).toBeVisible();
+  await expect(page.getByText("This is not available")).toBeVisible();
   await expect(page.getByText("Private voice")).toHaveCount(0);
   const audio = await request.get(`${apiURL}/api/documents/${note.document_id}/file`, { headers: headers(other) });
   expect(audio.status()).toBe(404);

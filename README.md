@@ -76,6 +76,10 @@ Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
 
 Set `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (letters, digits, `_`, `-`) for production. The production deploy step registers `/api/telegram/webhook` on `APP_PUBLIC_URL` and the bot commands. Users connect from Settings with a single-use link that expires after 10 minutes. Without these variables the site works normally and the webhook returns 503.
 
+## Shared libraries
+
+Libraries are private by default. Owners can share a library with invited viewers or editors, or make it public so signed-in users can find it on Explore. Every content endpoint checks access through `can_access` in `backend/app/services/permissions.py`. Search and the assistant include the user's own content and libraries they have joined. Reports on public libraries are stored in the `library_reports` table.
+
 ## Tests
 
 ```bash

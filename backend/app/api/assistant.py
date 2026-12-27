@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.helpers import get_library_for
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.providers import provider_for_key, provider_label
@@ -12,7 +13,8 @@ from app.models import AIConversation, AIMessage, User
 from app.schemas import AssistantAsk, ConversationOut
 from app.services.ai import complete
 from app.services.embeddings import DIM, uses_provider_embeddings
-from app.services.retrieval import context_block, retrieve
+from app.services.permissions import OWN, can_access
+from app.services.retrieval import context_block, conversation_out, retrieve
 from app.services.usage import ASSISTANT, release_usage, reserve_usage
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -55,12 +57,14 @@ def assistant_models(user: User = Depends(get_current_user)) -> dict:
 
 
 @router.post("/ask", response_model=ConversationOut)
-def ask(payload: AssistantAsk, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> AIConversation:
+def ask(payload: AssistantAsk, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> ConversationOut:
     settings = get_settings()
     if payload.conversation_id:
         conversation = db.get(AIConversation, payload.conversation_id)
-        if conversation is None or conversation.user_id != user.id:
+        if not can_access(db, user, conversation, OWN):
             raise HTTPException(status_code=404, detail="Conversation not found")
+    if payload.library_id:
+        get_library_for(db, user, payload.library_id)
     usage_id = reserve_usage(db, user.id, ASSISTANT) if settings.ai_configured else None
     if not payload.conversation_id:
         conversation = AIConversation(user_id=user.id, title=payload.message.strip()[:48] or "Conversation")
@@ -111,9 +115,10 @@ def ask(payload: AssistantAsk, db: Session = Depends(get_db), user: User = Depen
         )
     )
     db.commit()
-    return (
+    row = (
         db.query(AIConversation)
         .options(selectinload(AIConversation.messages))
         .filter(AIConversation.id == conversation.id)
         .one()
     )
+    return conversation_out(db, user, row)

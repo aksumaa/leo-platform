@@ -1,5 +1,6 @@
 "use client";
 
+import { returnPath } from "@/lib/sharing";
 import { LoaderCircle } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -33,7 +34,7 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (!ready || sessionError) return;
     if (!user) router.replace("/login");
-    else if (user.onboardingComplete) router.replace("/dashboard");
+    else if (user.onboardingComplete) router.replace(returnPath());
     else if (restoredFor.current !== user.id) {
       restoredFor.current = user.id;
       setStep(user.onboardingStep || 1);
@@ -90,7 +91,7 @@ export default function OnboardingPage() {
   function finish() {
     return run("finish", async () => {
       await completeOnboarding({ libraries, preferences, language: locale, theme });
-      router.push("/dashboard");
+      router.push(returnPath());
     });
   }
 

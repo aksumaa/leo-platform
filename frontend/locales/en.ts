@@ -1,3 +1,4 @@
+import { sharingEn } from "./sharing";
 export const en = {
   brand: "LEO",
   tagline: "LEARN. ORGANIZE. GROW.",
@@ -647,6 +648,7 @@ export const en = {
     unavailable: "Telegram is not available on this server.",
     failed: "Telegram could not be connected. Try again.",
   },
+  sharing: sharingEn,
   types: {
     note: "Notes",
     idea: "Ideas",

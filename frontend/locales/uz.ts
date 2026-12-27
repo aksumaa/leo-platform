@@ -1,3 +1,4 @@
+import { sharingUz } from "./sharing";
 import type { Dictionary } from "./en";
 
 export const uz: Dictionary = {
@@ -649,6 +650,7 @@ export const uz: Dictionary = {
     unavailable: "Bu serverda Telegram mavjud emas.",
     failed: "Telegramni ulab bo‘lmadi. Qayta urinib ko‘ring.",
   },
+  sharing: sharingUz,
   types: {
     note: "Eslatmalar",
     idea: "G‘oyalar",

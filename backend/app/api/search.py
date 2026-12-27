@@ -6,6 +6,7 @@ from app.core.database import get_db
 from app.deps import get_current_user
 from app.models import Book, Chapter, Document, LearningItem, Library, Tag, Thought, User, Vocabulary
 from app.services.embeddings import embed_text
+from app.services.permissions import access_scope, allowed
 
 router = APIRouter(tags=["search"])
 
@@ -49,7 +50,7 @@ def global_search(
             db.query(Thought)
             .outerjoin(Thought.tags)
             .filter(
-                Thought.user_id == user.id,
+                access_scope(user, Thought, shared=True),
                 or_(Thought.title.ilike(like), Thought.content.ilike(like), Tag.name.ilike(like)),
             )
             .order_by(Thought.updated_at.desc())
@@ -57,7 +58,7 @@ def global_search(
             .all()
         )
         seen: set[str] = set()
-        for thought in thoughts:
+        for thought in allowed(db, user, thoughts):
             if str(thought.id) in seen:
                 continue
             seen.add(str(thought.id))
@@ -72,12 +73,12 @@ def global_search(
             )
 
     if _wanted("library", selected):
-        for library in (
+        for library in allowed(db, user, (
             db.query(Library)
-            .filter(Library.user_id == user.id, or_(Library.name.ilike(like), Library.description.ilike(like)))
+            .filter(access_scope(user, Library, shared=True), or_(Library.name.ilike(like), Library.description.ilike(like)))
             .order_by(Library.last_opened_at.desc())
             .limit(8)
-        ):
+        ).all()):
             items.append(
                 {
                     "type": "library",
@@ -89,15 +90,15 @@ def global_search(
             )
 
     if _wanted("document", selected):
-        for document in (
+        for document in allowed(db, user, (
             db.query(Document)
             .filter(
-                Document.user_id == user.id,
+                access_scope(user, Document, shared=True),
                 or_(Document.title.ilike(like), Document.extracted_text.ilike(like), Document.original_filename.ilike(like)),
             )
             .order_by(Document.created_at.desc())
             .limit(8)
-        ):
+        ).all()):
             items.append(
                 {
                     "type": "document",
@@ -110,12 +111,12 @@ def global_search(
             )
 
     if _wanted("book", selected):
-        for book in (
+        for book in allowed(db, user, (
             db.query(Book)
-            .filter(Book.user_id == user.id, or_(Book.title.ilike(like), Book.description.ilike(like)))
+            .filter(access_scope(user, Book), or_(Book.title.ilike(like), Book.description.ilike(like)))
             .order_by(Book.updated_at.desc())
             .limit(8)
-        ):
+        ).all()):
             items.append(
                 {
                     "type": "book",
@@ -130,10 +131,10 @@ def global_search(
         chapters = (
             db.query(Chapter)
             .join(Book, Book.id == Chapter.book_id)
-            .filter(Book.user_id == user.id, or_(Chapter.title.ilike(like), Chapter.content.ilike(like)))
+            .filter(access_scope(user, Book), or_(Chapter.title.ilike(like), Chapter.content.ilike(like)))
             .limit(8)
         )
-        for chapter in chapters:
+        for chapter in allowed(db, user, chapters.all()):
             items.append(
                 {
                     "type": "chapter",
@@ -145,14 +146,14 @@ def global_search(
             )
 
     if _wanted("vocabulary", selected):
-        for word in (
+        for word in allowed(db, user, (
             db.query(Vocabulary)
             .filter(
-                Vocabulary.user_id == user.id,
+                access_scope(user, Vocabulary),
                 or_(Vocabulary.word.ilike(like), Vocabulary.translation.ilike(like), Vocabulary.example.ilike(like)),
             )
             .limit(8)
-        ):
+        ).all()):
             items.append(
                 {
                     "type": "vocabulary",
@@ -164,11 +165,11 @@ def global_search(
             )
 
     if _wanted("learning", selected):
-        for item in (
+        for item in allowed(db, user, (
             db.query(LearningItem)
-            .filter(LearningItem.user_id == user.id, or_(LearningItem.title.ilike(like), LearningItem.content.ilike(like)))
+            .filter(access_scope(user, LearningItem), or_(LearningItem.title.ilike(like), LearningItem.content.ilike(like)))
             .limit(8)
-        ):
+        ).all()):
             items.append(
                 {
                     "type": "learning",
@@ -184,14 +185,14 @@ def global_search(
         vector, embedding_kind = embed_text(query_text)
         nearest = (
             db.query(Thought)
-            .filter(Thought.user_id == user.id, Thought.embedding.is_not(None))
+            .filter(access_scope(user, Thought, shared=True), Thought.embedding.is_not(None))
             .order_by(Thought.embedding.cosine_distance(vector))
             .limit(8)
             .all()
         )
         seen = {item["id"] for item in items if item["type"] == "thought"}
         semantic_items = []
-        for thought in nearest:
+        for thought in allowed(db, user, nearest):
             if str(thought.id) in seen and mode == "hybrid":
                 continue
             semantic_items.append(
@@ -219,19 +220,20 @@ def search_suggestions(
 ) -> dict:
     thoughts = (
         db.query(Thought)
-        .filter(Thought.user_id == user.id)
+        .filter(access_scope(user, Thought))
         .order_by(Thought.updated_at.desc())
         .limit(5)
         .all()
     )
     libraries = (
         db.query(Library)
-        .filter(Library.user_id == user.id)
+        .filter(access_scope(user, Library))
         .order_by(Library.last_opened_at.desc())
         .limit(4)
         .all()
     )
-    books = db.query(Book).filter(Book.user_id == user.id).order_by(Book.updated_at.desc()).limit(3).all()
+    books = db.query(Book).filter(access_scope(user, Book)).order_by(Book.updated_at.desc()).limit(3).all()
+    thoughts, libraries, books = (allowed(db, user, rows) for rows in (thoughts, libraries, books))
     items = [
         *[{"type": "thought", "title": item.title, "href": f"/thoughts/{item.id}"} for item in thoughts if item.title],
         *[{"type": "library", "title": item.name, "href": f"/libraries/{item.id}"} for item in libraries],

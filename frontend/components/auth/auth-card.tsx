@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
+import { returnPath } from "@/lib/sharing";
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -73,7 +74,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
       else if (result === "passwordShort") setError(t.auth.passwordShort);
       else if (result === "invalid") setError(t.auth.invalid);
       else {
-        router.push(result.onboarding_complete ? "/dashboard" : "/onboarding");
+        router.push(result.onboarding_complete ? returnPath() : "/onboarding");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.auth.invalid);

@@ -4,8 +4,8 @@ import { useParams } from "next/navigation";
 import { useEffect } from "react";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { useApp } from "@/components/providers/app-provider";
+import { SharedNoteView } from "@/components/sharing/shared-library";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 
 export default function NoteDetailPage() {
   const params = useParams<{ id: string }>();
@@ -18,7 +18,7 @@ export default function NoteDetailPage() {
   }, [note, rememberView]);
 
   if (!note) {
-    return <EmptyState title={t.app.emptyNotes} body={t.app.emptySearch} />;
+    return <SharedNoteView key={params.id} id={params.id} />;
   }
 
   return (

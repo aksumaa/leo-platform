@@ -7,6 +7,7 @@ from app.api.helpers import get_owned_book, get_owned_document, get_owned_though
 from app.core.database import get_db
 from app.deps import get_current_user
 from app.models import Book, BookMaterial, Chapter, ChapterVersion, User
+from app.services.permissions import access_scope
 from app.schemas import (
     BookCreate,
     BookMaterialCreate,
@@ -36,7 +37,7 @@ def create_book(payload: BookCreate, db: Session = Depends(get_db), user: User =
 
 @router.get("", response_model=list[BookOut])
 def list_books(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Book]:
-    return _book_query(db).filter(Book.user_id == user.id).order_by(Book.updated_at.desc()).all()
+    return _book_query(db).filter(access_scope(user, Book)).order_by(Book.updated_at.desc()).all()
 
 
 @router.get("/{book_id}", response_model=BookOut)
