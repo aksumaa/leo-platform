@@ -161,7 +161,7 @@ export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Not
       {modeSwitch}
       {voiceOpened ? (
         <div hidden={!voiceMode}>
-          <VoiceToText active={voiceMode} />
+          <VoiceToText active={voiceMode} initialLibraryId={initialLibraryId} />
         </div>
       ) : null}
       <div className={voiceMode ? "hidden" : "contents"}>

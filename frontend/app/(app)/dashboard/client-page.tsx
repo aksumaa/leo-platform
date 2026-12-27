@@ -7,6 +7,7 @@ import { useState } from "react";
 import { NoteCard } from "@/components/notes/note-card";
 import { Reveal } from "@/components/motion/reveal";
 import { useApp } from "@/components/providers/app-provider";
+import { MemoriesBlock, StudyBlock } from "@/components/purpose/purpose-blocks";
 import { inlineError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/empty-state";
@@ -47,6 +48,9 @@ export default function DashboardPage() {
     .slice(0, 3);
   const reviewed = vocab.filter((item) => item.difficulty === "review" || item.difficulty === "known").length;
   const compact = dashboard.layout_preferences.density === "compact";
+  const purpose = user?.purpose ?? "both";
+  const showMemories = purpose !== "study";
+  const showStudy = purpose !== "memories";
 
   function toggleWidget(widget: DashboardWidget) {
     const next = visible.has(widget)
@@ -115,7 +119,12 @@ export default function DashboardPage() {
         </Reveal>
       ) : null}
 
-      {visible.has("capture") ? (
+      <div className={`grid min-w-0 items-start ${compact ? "gap-4" : "gap-6"} ${showMemories && showStudy ? "xl:grid-cols-2" : ""}`}>
+        {showMemories ? <MemoriesBlock /> : null}
+        {showStudy ? <StudyBlock /> : null}
+      </div>
+
+      {visible.has("capture") && !showMemories ? (
         <section className="panel grid gap-3 p-4 md:grid-cols-[1fr_auto]">
           <input
             value={draft}
@@ -262,7 +271,7 @@ export default function DashboardPage() {
         ) : null}
       </section>
 
-      {visible.has("assistant") ? (
+      {visible.has("assistant") && !showStudy ? (
         <section className="panel p-5">
           <h2 className="font-medium">{t.app.assistantShortcut}</h2>
           <p className="mt-2 text-sm text-muted">{t.app.assistantUnavailable}</p>

@@ -328,8 +328,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Menu size={22} />
             </button>
           </div>
-          <div className="grid gap-3 max-lg:hidden">
-            <div className="flex items-center gap-3">
+          <div className="grid min-w-0 gap-3 max-lg:hidden">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{greetingForHour(new Date().getHours(), locale)}, {user.name.split(" ")[0]}</p>
                 <p className="truncate text-xs text-muted">

@@ -1,5 +1,6 @@
 export type Locale = "en" | "ru" | "uz";
 export type Theme = "light" | "dark";
+export type Purpose = "memories" | "study" | "both";
 
 export type NoteType =
   | "note"
@@ -159,4 +160,5 @@ export interface SessionUser {
   onboardingComplete: boolean;
   onboardingStep: number;
   onboardingPreferences: Record<string, unknown>;
+  purpose: Purpose;
 }

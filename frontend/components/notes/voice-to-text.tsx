@@ -118,7 +118,7 @@ function Progress({ value, label }: { value: number; label: string }) {
   );
 }
 
-export function VoiceToText({ active = true }: { active?: boolean }) {
+export function VoiceToText({ active = true, initialLibraryId }: { active?: boolean; initialLibraryId?: string }) {
   const { t, libraries, createVoiceNote } = useApp();
   const v = t.voice;
   const router = useRouter();
@@ -140,7 +140,9 @@ export function VoiceToText({ active = true }: { active?: boolean }) {
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [detected, setDetected] = useState<string | null>(null);
-  const [destination, setDestination] = useState(NOTES);
+  const [destination, setDestination] = useState(
+    libraries.find((item) => item.id === initialLibraryId && item.kind !== "inbox")?.id ?? NOTES,
+  );
   const [newLibrary, setNewLibrary] = useState("");
   const [keepAudio, setKeepAudio] = useState(true);
 

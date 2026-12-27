@@ -7,14 +7,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/brand/logo";
 import { useApp } from "@/components/providers/app-provider";
+import { PurposeChoice } from "@/components/purpose/purpose-choice";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
 import { isRequestTimeout } from "@/lib/client";
-import type { Locale, Theme } from "@/lib/types";
+import type { Locale, Purpose, Theme } from "@/lib/types";
 
-const USES = ["thoughts", "moments", "knowledge", "books", "languages", "ielts", "assistant", "documents"] as const;
-const LIBRARIES = ["Personal Thoughts", "Memories", "Life Lessons", "IELTS", "Startup Ideas", "Books"] as const;
+const LIBRARIES = ["Personal Thoughts", "Life Lessons", "IELTS", "Startup Ideas", "Books"] as const;
 
 export default function OnboardingPage() {
   const { ready, user, t, locale, theme, setLocale, setTheme, saveOnboarding, completeOnboarding, sessionError, retrySession } = useApp();
@@ -22,6 +22,7 @@ export default function OnboardingPage() {
   const reduce = useReducedMotion();
   const [step, setStep] = useState(1);
   const [uses, setUses] = useState<string[]>([]);
+  const [purpose, setPurpose] = useState<Purpose>("both");
   const [libraries, setLibraries] = useState<string[]>(["Personal Thoughts"]);
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export default function OnboardingPage() {
   if (ready && !sessionError && user && !user.onboardingComplete && restoredFor !== user.id) {
     setRestoredFor(user.id);
     setStep(user.onboardingStep || 1);
+    setPurpose(user.purpose);
     const prefs = user.onboardingPreferences;
     if (Array.isArray(prefs.uses)) setUses(prefs.uses.filter((item): item is string => typeof item === "string"));
     if (Array.isArray(prefs.libraries)) {
@@ -84,14 +86,14 @@ export default function OnboardingPage() {
 
   function persist(nextStep: number, kind: "next" | "back" | "skip") {
     return run(kind, async () => {
-      await saveOnboarding({ step: nextStep, preferences, language: locale, theme });
+      await saveOnboarding({ step: nextStep, preferences, language: locale, theme, purpose });
       setStep(nextStep);
     });
   }
 
   function finish() {
     return run("finish", async () => {
-      await completeOnboarding({ libraries, preferences, language: locale, theme });
+      await completeOnboarding({ libraries, preferences, language: locale, theme, purpose });
       router.push(returnPath());
     });
   }
@@ -132,23 +134,11 @@ export default function OnboardingPage() {
         ) : null}
         {step === 2 ? (
           <>
-            <h1 className="display text-4xl text-navy">{t.onboarding.usesTitle}</h1>
-            <p className="text-muted">{t.onboarding.usesBody}</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {USES.map((item) => {
-                const active = uses.includes(item);
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setUses((current) => (active ? current.filter((value) => value !== item) : [...current, item]))}
-                    className={`rounded-2xl border px-4 py-3 text-left text-sm ${active ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}
-                  >
-                    {t.onboarding[`use_${item}` as keyof typeof t.onboarding]}
-                  </button>
-                );
-              })}
-            </div>
+            <h1 id="purpose-title" className="display text-3xl text-navy sm:text-4xl">
+              {t.purpose.title}
+            </h1>
+            <p className="text-muted">{t.purpose.body}</p>
+            <PurposeChoice value={purpose} onChange={setPurpose} disabled={saving} labelledBy="purpose-title" />
           </>
         ) : null}
         {step === 3 ? (

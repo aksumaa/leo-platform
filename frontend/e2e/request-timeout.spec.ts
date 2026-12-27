@@ -141,5 +141,5 @@ test("onboarding Continue shows loading and recovers from a server error", async
   await expect(alert).toBeVisible();
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByText("2 / 5")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What do you want to use LEO for?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What will you use LEO for?" })).toBeVisible();
 });

@@ -35,6 +35,7 @@ import type {
   Locale,
   Note,
   NoteType,
+  Purpose,
   SessionUser,
   Theme,
   VocabItem,
@@ -58,6 +59,7 @@ interface ApiUser {
   onboarding_complete: boolean;
   onboarding_step?: number;
   onboarding_preferences?: Record<string, unknown>;
+  purpose?: Purpose;
 }
 
 interface ApiLibrary {
@@ -187,22 +189,24 @@ interface AppContextValue {
   login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: { name?: string; avatar?: string | null }) => Promise<void>;
+  updateProfile: (patch: { name?: string; avatar?: string | null; purpose?: Purpose }) => Promise<void>;
   saveOnboarding: (patch: {
     step?: number;
     preferences?: Record<string, unknown>;
     language?: Locale;
     theme?: Theme;
+    purpose?: Purpose;
   }) => Promise<void>;
   completeOnboarding: (input: {
     libraries: string[];
     preferences: Record<string, unknown>;
     language: Locale;
     theme: Theme;
+    purpose?: Purpose;
   }) => Promise<void>;
   updateDashboard: (patch: { visibleWidgets?: DashboardWidget[]; density?: "comfortable" | "compact" }) => Promise<void>;
   rememberView: (item: { href: string; title: string; kind: string }) => Promise<void>;
-  createLibrary: (input: { title: string; description: string; color: string; icon?: string; visibility?: string }) => Promise<Library>;
+  createLibrary: (input: { title: string; description: string; color: string; icon?: string; visibility?: string; kind?: Library["kind"] }) => Promise<Library>;
   updateLibrary: (id: string, patch: Partial<Library>) => Promise<void>;
   deleteLibrary: (id: string) => Promise<void>;
   openLibrary: (id: string) => Promise<void>;
@@ -362,6 +366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       onboardingComplete: next.onboarding_complete,
       onboardingStep: next.onboarding_step ?? 1,
       onboardingPreferences: next.onboarding_preferences ?? {},
+      purpose: next.purpose ?? "both",
     });
     if (next.preferred_language === "en" || next.preferred_language === "ru" || next.preferred_language === "uz") {
       applyLocale(next.preferred_language);
@@ -664,17 +669,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         recent_views: [],
       });
     },
-    updateProfile: async ({ name, avatar }) => {
+    updateProfile: async ({ name, avatar, purpose }) => {
       const me = await apiFetch<ApiUser>("/api/auth/me", {
         method: "PATCH",
         body: JSON.stringify({
           ...(name ? { full_name: name } : {}),
           ...(avatar !== undefined ? { avatar } : {}),
+          ...(purpose ? { purpose } : {}),
         }),
       });
       applyUser(me);
     },
-    saveOnboarding: async ({ step, preferences, language, theme: nextTheme }) => {
+    saveOnboarding: async ({ step, preferences, language, theme: nextTheme, purpose }) => {
       const me = await apiFetch<ApiUser>("/api/auth/me", {
         ...LOCAL,
         method: "PATCH",
@@ -683,11 +689,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...(preferences ? { onboarding_preferences: preferences } : {}),
           ...(language ? { preferred_language: language } : {}),
           ...(nextTheme ? { theme: nextTheme } : {}),
+          ...(purpose ? { purpose } : {}),
         }),
       });
       applyUser(me);
     },
-    completeOnboarding: async ({ libraries: libraryNames, preferences, language, theme: nextTheme }) => {
+    completeOnboarding: async ({ libraries: libraryNames, preferences, language, theme: nextTheme, purpose }) => {
       const me = await apiFetch<ApiUser>("/api/auth/onboarding/complete", {
         ...LOCAL,
         method: "POST",
@@ -696,6 +703,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           theme: nextTheme,
           onboarding_preferences: preferences,
           libraries: libraryNames,
+          ...(purpose ? { purpose } : {}),
         }),
       });
       const density = preferences?.density;
@@ -740,10 +748,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Viewing still works if recent history cannot be saved.
       }
     },
-    createLibrary: async ({ title, description, color, icon, visibility }) => {
+    createLibrary: async ({ title, description, color, icon, visibility, kind }) => {
       const created = await apiFetch<ApiLibrary>("/api/libraries", {
         method: "POST",
-        body: JSON.stringify({ name: title, description, color, icon: icon || "library", visibility: visibility || "private" }),
+        body: JSON.stringify({ name: title, description, color, icon: icon || "library", visibility: visibility || "private", ...(kind ? { kind } : {}) }),
       });
       const library = mapLibrary(created);
       setLibraries((current) => [library, ...current]);
