@@ -28,7 +28,9 @@ Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 - `POST /api/assistant/ask` retrieves the caller's materials and generates only when `AI_API_KEY` is set
 - `GET /api/search?q=&mode=hybrid`
 - `POST /api/books/{id}/outline` and `GET /api/books/{id}/export?format=pdf|docx`
-- `GET /api/graph` and `POST /api/transcriptions`
+- `GET /api/graph`
+- `GET /api/transcriptions/config` and `POST /api/transcriptions` (multipart `file`, `language`, `consent=true`) transcribe audio with an OpenAI-compatible speech-to-text provider
+- `POST /api/thoughts/voice` saves a reviewed transcript with optional original audio
 
 ## Tests
 

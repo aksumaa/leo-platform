@@ -1,22 +1,26 @@
 "use client";
 
+import { AudioLines, Mic, PenLine } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AudioPlayer } from "@/components/notes/audio-player";
+import { VoiceToText } from "@/components/notes/voice-to-text";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
-import { apiFetch, inlineError } from "@/lib/client";
+import { RetryNotice } from "@/components/ui/timeout-notice";
+import { inlineError } from "@/lib/client";
+import { formatDate } from "@/lib/format";
 import type { Note, NoteType } from "@/lib/types";
+import { fill, languageLabel } from "@/lib/voice";
 
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
 
 export function NoteEditor({ note, initialType }: { note?: Note; initialType?: NoteType }) {
-  const { t, libraries, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
+  const { t, locale, libraries, documents, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
-  const mediaRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const [title, setTitle] = useState(note?.title ?? "");
   const [content, setContent] = useState(note?.content ?? "");
   const [libraryId, setLibraryId] = useState(note?.libraryId ?? libraries[0]?.id ?? "");
@@ -27,24 +31,42 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
   const [fileName, setFileName] = useState(note?.fileName);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [mimeType, setMimeType] = useState(note?.mimeType);
-  const [recording, setRecording] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [voiceMode, setVoiceMode] = useState(!note && initialType === "voice");
+  const [voiceOpened, setVoiceOpened] = useState(voiceMode);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const libraryOptions = useMemo(() => libraries, [libraries]);
+  const attached = note?.documentId ? documents.find((item) => item.id === note.documentId) : undefined;
+  const shownMime = mimeType ?? attached?.fileType;
+  const shownName = fileName ?? attached?.fileName;
+  const voiceSource = note?.sourceFilename;
+  const hasSavedAudio = Boolean(note?.documentId && (!attached || attached.fileType.startsWith("audio/")));
 
   useEffect(() => {
     if (!note?.documentId) return;
     let active = true;
-    void fileUrl(note.documentId).then((urlValue) => {
-      if (active) setPreviewUrl(urlValue);
-    });
+    let loaded: string | null = null;
+    fileUrl(note.documentId)
+      .then((urlValue) => {
+        loaded = urlValue;
+        if (active) {
+          setPreviewUrl(urlValue);
+          setPreviewFailed(false);
+        } else URL.revokeObjectURL(urlValue);
+      })
+      .catch(() => {
+        if (active) setPreviewFailed(true);
+      });
     return () => {
       active = false;
+      if (loaded) URL.revokeObjectURL(loaded);
     };
     // fileUrl is recreated with the provider value; load the file once per document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [note?.documentId]);
+  }, [note?.documentId, previewAttempt]);
 
   async function save() {
     setSaving(true);
@@ -87,35 +109,36 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
     else setType("document");
   }
 
-  async function toggleRecord() {
-    if (recording) {
-      mediaRef.current?.stop();
-      setRecording(false);
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage(t.app.voiceUnsupported);
-      return;
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const recorder = new MediaRecorder(stream);
-    chunksRef.current = [];
-    recorder.ondataavailable = (event) => chunksRef.current.push(event.data);
-    recorder.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-      onFile(new File([blob], "voice-note.webm", { type: "audio/webm" }));
-      stream.getTracks().forEach((track) => track.stop());
-    };
-    mediaRef.current = recorder;
-    recorder.start();
-    setRecording(true);
-  }
+  const modeSwitch = note ? null : (
+    <div role="group" aria-label={t.voice.mode} className="flex w-fit gap-1 rounded-full border border-line bg-surface p-1">
+      {[
+        { voice: false, label: t.voice.write, Icon: PenLine },
+        { voice: true, label: t.voice.open, Icon: Mic },
+      ].map(({ voice, label, Icon }) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={voiceMode === voice}
+          onClick={() => {
+            setVoiceMode(voice);
+            if (voice) setVoiceOpened(true);
+          }}
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition duration-200 ${
+            voiceMode === voice ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
+          }`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="display text-3xl">{note ? t.app.edit : t.app.newNote}</h1>
-        <div className="flex gap-2">
+        <div className={voiceMode ? "hidden" : "flex gap-2"}>
           {note ? (
             <Button
               variant="danger"
@@ -133,106 +156,108 @@ export function NoteEditor({ note, initialType }: { note?: Note; initialType?: N
           </Button>
         </div>
       </div>
-      {message ? <Notice>{message}</Notice> : null}
-      <Field label={t.app.title}>
-        <Input value={title} onChange={(event) => setTitle(event.target.value)} />
-      </Field>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label={t.app.library}>
-          <Select value={libraryId} onChange={(event) => setLibraryId(event.target.value)}>
-            {libraryOptions.map((library) => (
-              <option key={library.id} value={library.id}>
-                {library.title}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t.app.type}>
-          <Select value={type} onChange={(event) => setType(event.target.value as NoteType)}>
-            {TYPES.map((item) => (
-              <option key={item} value={item}>
-                {t.types[item]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-      <Field label={t.app.content}>
-        <Textarea value={content} onChange={(event) => setContent(event.target.value)} />
-      </Field>
-      <Field label={t.app.tags}>
-        <Input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="ielts, writing" />
-      </Field>
-      {type === "link" ? (
-        <Field label={t.app.linkUrl}>
-          <Input value={url} onChange={(event) => setUrl(event.target.value)} />
-        </Field>
-      ) : null}
-      {fileUploadsEnabled ? (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
-            {t.app.attach}
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => void toggleRecord()}>
-            {recording ? t.app.voiceStop : t.app.voiceRecord}
-          </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            const Speech = (window as Window & { SpeechRecognition?: new () => { lang: string; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; start: () => void }; webkitSpeechRecognition?: new () => { lang: string; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; start: () => void } }).SpeechRecognition
-              || (window as Window & { webkitSpeechRecognition?: new () => { lang: string; start: () => void; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null } }).webkitSpeechRecognition;
-            if (Speech) {
-              const recognition = new Speech();
-              recognition.lang = "en-US";
-              recognition.onresult = (event) => {
-                const text = Array.from(event.results).map((result) => result[0]?.transcript ?? "").join(" ").trim();
-                if (!text) return;
-                setContent((current) => current || text);
-                setMessage(t.app.browserTranscript);
-              };
-              recognition.start();
-              return;
-            }
-            if (!file) {
-              setMessage(t.app.transcribeUnavailable);
-              return;
-            }
-            if (!fileUploadsEnabled) {
-              setMessage(t.app.uploadsComingSoon);
-              return;
-            }
-            const form = new FormData();
-            form.append("file", file);
-            void apiFetch<{ transcript: string }>("/api/transcriptions", { method: "POST", body: form })
-              .then((result) => {
-                setContent((current) => current || result.transcript);
-                setMessage(t.app.saved);
-              })
-              .catch((err: unknown) => setMessage(inlineError(err, t.app.transcribeUnavailable)));
-          }}
-        >
-          {t.app.transcribe}
-        </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            onChange={(event) => {
-              const next = event.target.files?.[0];
-              if (next) onFile(next);
-            }}
-          />
+      {modeSwitch}
+      {voiceOpened ? (
+        <div hidden={!voiceMode}>
+          <VoiceToText active={voiceMode} />
         </div>
-      ) : (
-        <Notice>{t.app.uploadsComingSoon}</Notice>
-      )}
-      {previewUrl && mimeType?.startsWith("image/") ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={previewUrl} alt={fileName || title} className="max-h-80 rounded-2xl border border-line" />
       ) : null}
-      {previewUrl && mimeType?.startsWith("audio/") ? <audio controls src={previewUrl} /> : null}
-      {fileName ? <p className="text-sm text-muted">{fileName}</p> : null}
+      <div className={voiceMode ? "hidden" : "contents"}>
+        {message ? <Notice>{message}</Notice> : null}
+        <Field label={t.app.title}>
+          <Input value={title} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label={t.app.library}>
+            <Select value={libraryId} onChange={(event) => setLibraryId(event.target.value)}>
+              {libraryOptions.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t.app.type}>
+            <Select value={type} onChange={(event) => setType(event.target.value as NoteType)}>
+              {TYPES.map((item) => (
+                <option key={item} value={item}>
+                  {t.types[item]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Field label={t.app.content}>
+          <Textarea value={content} onChange={(event) => setContent(event.target.value)} />
+        </Field>
+        {note && voiceSource ? (
+          <div className="grid min-w-0 gap-2 rounded-2xl border border-line bg-surface p-3" data-testid="saved-voice">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <AudioLines className="h-4 w-4 text-accent" aria-hidden="true" />
+              {hasSavedAudio ? t.voice.savedAudio : t.voice.originalAudio}
+            </p>
+            {hasSavedAudio ? (
+              previewFailed ? (
+                <RetryNotice
+                  message={t.voice.audioLoadFailed}
+                  retryLabel={t.app.retry}
+                  onRetry={() => {
+                    setPreviewFailed(false);
+                    setPreviewAttempt((value) => value + 1);
+                  }}
+                />
+              ) : previewUrl && !file ? (
+                <AudioPlayer src={previewUrl} label={t.voice.savedAudio} />
+              ) : null
+            ) : (
+              <p className="text-sm text-muted">{t.voice.audioNotStored}</p>
+            )}
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+              <span className="break-all">{fill(t.voice.source, { name: voiceSource })}</span>
+              {note.detectedLanguage ? (
+                <span>{fill(t.voice.detected, { language: languageLabel(note.detectedLanguage, t) })}</span>
+              ) : null}
+              <span>{fill(t.voice.created, { date: formatDate(note.createdAt, locale) })}</span>
+            </p>
+          </div>
+        ) : null}
+        <Field label={t.app.tags}>
+          <Input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="ielts, writing" />
+        </Field>
+        {type === "link" ? (
+          <Field label={t.app.linkUrl}>
+            <Input value={url} onChange={(event) => setUrl(event.target.value)} />
+          </Field>
+        ) : null}
+        {fileUploadsEnabled ? (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
+              {t.app.attach}
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              className="hidden"
+              onChange={(event) => {
+                const next = event.target.files?.[0];
+                if (next) onFile(next);
+              }}
+            />
+          </div>
+        ) : (
+          <Notice>{t.app.uploadsComingSoon}</Notice>
+        )}
+        {voiceSource && !file && (hasSavedAudio || !note?.documentId) ? null : (
+          <>
+            {previewUrl && shownMime?.startsWith("image/") ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewUrl} alt={shownName || title} className="max-h-80 rounded-2xl border border-line" />
+            ) : null}
+            {previewUrl && shownMime?.startsWith("audio/") ? <audio controls src={previewUrl} /> : null}
+            {shownName ? <p className="text-sm text-muted">{shownName}</p> : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }

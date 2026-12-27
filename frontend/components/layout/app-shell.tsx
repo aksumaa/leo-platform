@@ -13,6 +13,7 @@ import {
   Library,
   Menu,
   MessageSquare,
+  Mic,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -403,6 +404,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {type === "memory" ? t.nav.memories : t.types[type === "note" ? "note" : type]}
                 </button>
               ))}
+              <Link
+                href="/thoughts/new?type=voice"
+                onClick={() => setCaptureOpen(false)}
+                className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs"
+              >
+                <Mic size={12} aria-hidden="true" />
+                {t.voice.open}
+              </Link>
             </div>
             <textarea
               value={draft}

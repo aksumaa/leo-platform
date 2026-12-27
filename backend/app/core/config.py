@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 UNSAFE_JWT_SECRETS = {"", "dev-only-change-me", "replace-with-a-long-random-secret"}
 LOCAL_PUBLIC_URL = "http://localhost:3000"
 LOCAL_STORAGE_DIRS = {"./storage", "storage"}
+VERCEL_AUDIO_LIMIT_BYTES = 4 * 1024 * 1024
 
 
 def normalize_database_url(url: str) -> str:
@@ -70,8 +71,12 @@ class Settings(BaseSettings):
 
     transcription_provider: str = "openai-compatible"
     transcription_api_key: str = ""
-    transcription_base_url: str = "https://api.openai.com/v1"
+    transcription_base_url: str = ""
     transcription_model: str = "whisper-1"
+    transcription_timeout_seconds: float = 90
+    transcription_max_bytes: int = 26_214_400
+    transcription_rate_limit: int = 20
+    transcription_rate_window_seconds: int = 3600
 
     smtp_host: str = ""
     smtp_port: int = 587
@@ -133,8 +138,33 @@ class Settings(BaseSettings):
         return bool(self.ai_api_key.strip())
 
     @property
+    def transcription_key(self) -> str:
+        if self.transcription_api_key.strip():
+            return self.transcription_api_key.strip()
+        if self.ai_provider == "anthropic":
+            return ""
+        return self.ai_api_key.strip()
+
+    @property
+    def transcription_url(self) -> str:
+        base = self.transcription_base_url.strip()
+        if not base and self.ai_provider != "anthropic":
+            base = self.ai_base_url.strip()
+        return base.rstrip("/")
+
+    @property
+    def transcription_limit_bytes(self) -> int:
+        limit = max(1, min(self.transcription_max_bytes, self.max_upload_bytes))
+        if os.getenv("VERCEL"):
+            # Vercel rejects request bodies above about 4.5 MB.
+            limit = min(limit, VERCEL_AUDIO_LIMIT_BYTES)
+        return limit
+
+    @property
     def transcription_configured(self) -> bool:
-        return bool((self.transcription_api_key or self.ai_api_key).strip())
+        if self.transcription_provider.strip().lower() in {"none", "off", "disabled"}:
+            return False
+        return bool(self.transcription_key and self.transcription_url)
 
     @property
     def smtp_configured(self) -> bool:
@@ -145,6 +175,14 @@ class Settings(BaseSettings):
         if os.getenv("VERCEL") and self.storage_backend != "s3":
             return False
         return True
+
+    @property
+    def audio_storage_enabled(self) -> bool:
+        if not self.file_uploads_enabled:
+            return False
+        if self.storage_backend == "s3":
+            return bool(self.s3_bucket.strip() and self.s3_access_key.strip() and self.s3_secret_key.strip())
+        return self.storage_backend == "local"
 
 
 @lru_cache
