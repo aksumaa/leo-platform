@@ -30,6 +30,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
 
 PASSWORD_RESET_UNAVAILABLE = "Password reset is not available yet."
+PURPOSE_LIBRARIES = {
+    "memories": [("Memories", "personal", "heart")],
+    "study": [("Study group", "learning", "book")],
+}
+PURPOSE_LIBRARIES["both"] = PURPOSE_LIBRARIES["memories"] + PURPOSE_LIBRARIES["study"]
 
 
 def user_out(user: User) -> UserOut:
@@ -155,6 +160,8 @@ def update_me(payload: UserUpdate, db: Session = Depends(get_db), user: User = D
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported language")
     if data.get("theme") not in (None, "light", "dark"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported theme")
+    if data.get("purpose") is None:
+        data.pop("purpose", None)
     for key, value in data.items():
         setattr(user, key, value)
     db.commit()
@@ -178,6 +185,13 @@ def complete_onboarding(
         user.theme = payload.theme
     user.onboarding_preferences = payload.onboarding_preferences or user.onboarding_preferences or {}
     existing = {library.name.lower() for library in db.query(Library).filter(Library.user_id == user.id).all()}
+    if payload.purpose:
+        user.purpose = payload.purpose
+        if not user.onboarding_complete:
+            for name, kind, icon in PURPOSE_LIBRARIES[payload.purpose]:
+                if name.lower() not in existing:
+                    db.add(Library(user_id=user.id, name=name, kind=kind, icon=icon, visibility="private"))
+                    existing.add(name.lower())
     for name in payload.libraries:
         clean = name.strip()
         if clean and clean.lower() not in existing:

@@ -236,8 +236,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         <header className="sticky top-0 z-20 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur-xl">
-          <div className="grid gap-3">
-            <div className="flex items-center gap-3">
+          <div className="grid min-w-0 gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
                 <Menu size={18} />
               </button>

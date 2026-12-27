@@ -5,6 +5,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
+Purpose = Literal["memories", "study", "both"]
+
+
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -45,6 +48,7 @@ class UserOut(ORMModel):
     onboarding_completed: bool
     onboarding_step: int
     onboarding_preferences: dict
+    purpose: str = "both"
     created_at: datetime
     updated_at: datetime
 
@@ -63,6 +67,7 @@ class UserOut(ORMModel):
             onboarding_completed=user.onboarding_complete,
             onboarding_step=user.onboarding_step,
             onboarding_preferences=user.onboarding_preferences or {},
+            purpose=user.purpose or "both",
             created_at=user.created_at,
             updated_at=user.updated_at,
         )
@@ -77,6 +82,7 @@ class UserUpdate(BaseModel):
     onboarding_completed: bool | None = None
     onboarding_step: int | None = Field(default=None, ge=1, le=5)
     onboarding_preferences: dict | None = None
+    purpose: Purpose | None = None
     avatar: str | None = None
     avatar_url: str | None = None
 
@@ -95,6 +101,7 @@ class OnboardingCompleteRequest(BaseModel):
     theme: str | None = None
     onboarding_preferences: dict = {}
     libraries: list[str] = []
+    purpose: Purpose | None = None
 
 
 class DashboardOut(ORMModel):

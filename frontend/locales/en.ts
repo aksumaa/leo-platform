@@ -1,3 +1,4 @@
+import { purposeEn } from "./purpose";
 import { sharingEn } from "./sharing";
 export const en = {
   brand: "LEO",
@@ -258,16 +259,6 @@ export const en = {
     continue: "Enter workspace",
     welcomeTitle: "Welcome to your personal world of knowledge.",
     welcomeBody: "LEO keeps your thoughts, memories, libraries, books, and learning in one private space. You can capture what matters now and return to it later.",
-    usesTitle: "What do you want to use LEO for?",
-    usesBody: "Choose as many as you like. You can change this later.",
-    use_thoughts: "Save my thoughts and ideas",
-    use_moments: "Remember important moments",
-    use_knowledge: "Organize my personal knowledge",
-    use_books: "Write my own books",
-    use_languages: "Learn languages",
-    use_ielts: "Prepare for IELTS",
-    use_assistant: "Use an AI personal assistant",
-    use_documents: "Organize documents and materials",
     languageTitle: "Choose your language",
     personalizeTitle: "Personalize your workspace",
     layoutComfortable: "Comfortable layout",
@@ -557,6 +548,7 @@ export const en = {
     unavailable: "Telegram is not available on this server.",
     failed: "Telegram could not be connected. Try again.",
   },
+  purpose: purposeEn,
   sharing: sharingEn,
   types: {
     note: "Notes",

@@ -41,7 +41,10 @@ class TimestampMixin:
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("telegram_id", name="uq_users_telegram_id"),)
+    __table_args__ = (
+        UniqueConstraint("telegram_id", name="uq_users_telegram_id"),
+        CheckConstraint("purpose IN ('memories', 'study', 'both')", name="ck_users_purpose"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
@@ -54,6 +57,7 @@ class User(TimestampMixin, Base):
     onboarding_step: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     onboarding_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    purpose: Mapped[str] = mapped_column(String(16), default="both", server_default="both", nullable=False)
 
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
     password_resets: Mapped[list["PasswordResetToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
