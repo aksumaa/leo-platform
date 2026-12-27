@@ -1,3 +1,4 @@
+import { purposeRu } from "./purpose";
 import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
 
@@ -260,16 +261,6 @@ export const ru: Dictionary = {
     continue: "Войти в пространство",
     welcomeTitle: "Добро пожаловать в ваш личный мир знаний.",
     welcomeBody: "LEO хранит мысли, воспоминания, библиотеки, книги и обучение в одном личном пространстве. Сохраните важное сейчас и вернитесь к нему позже.",
-    usesTitle: "Для чего вы хотите использовать LEO?",
-    usesBody: "Можно выбрать несколько вариантов. Позже это можно изменить.",
-    use_thoughts: "Сохранять мысли и идеи",
-    use_moments: "Помнить важные моменты",
-    use_knowledge: "Организовать личные знания",
-    use_books: "Писать свои книги",
-    use_languages: "Изучать языки",
-    use_ielts: "Готовиться к IELTS",
-    use_assistant: "Пользоваться AI-ассистентом",
-    use_documents: "Организовать документы и материалы",
     languageTitle: "Выберите язык",
     personalizeTitle: "Настройте пространство",
     layoutComfortable: "Свободная компоновка",
@@ -559,6 +550,7 @@ export const ru: Dictionary = {
     unavailable: "Telegram недоступен на этом сервере.",
     failed: "Не удалось подключить Telegram. Попробуйте снова.",
   },
+  purpose: purposeRu,
   sharing: sharingRu,
   types: {
     note: "Заметки",

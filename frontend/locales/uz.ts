@@ -1,3 +1,4 @@
+import { purposeUz } from "./purpose";
 import { sharingUz } from "./sharing";
 import type { Dictionary } from "./en";
 
@@ -260,16 +261,6 @@ export const uz: Dictionary = {
     continue: "Makonga kirish",
     welcomeTitle: "Shaxsiy bilim olamingizga xush kelibsiz.",
     welcomeBody: "LEO fikrlar, xotiralar, kutubxonalar, kitoblar va o‘qishni bitta shaxsiy makonda saqlaydi. Muhimini hozir saqlang va keyin qayting.",
-    usesTitle: "LEO dan nima uchun foydalanmoqchisiz?",
-    usesBody: "Bir nechtasini tanlashingiz mumkin. Keyinroq o‘zgartirasiz.",
-    use_thoughts: "Fikr va g‘oyalarimni saqlash",
-    use_moments: "Muhim lahzalarni eslab qolish",
-    use_knowledge: "Shaxsiy bilimlarimni tartiblash",
-    use_books: "O‘z kitoblarimni yozish",
-    use_languages: "Tillarni o‘rganish",
-    use_ielts: "IELTS ga tayyorlanish",
-    use_assistant: "AI shaxsiy yordamchidan foydalanish",
-    use_documents: "Hujjat va materiallarni tartiblash",
     languageTitle: "Tilni tanlang",
     personalizeTitle: "Makoningizni sozlang",
     layoutComfortable: "Qulay joylashuv",
@@ -559,6 +550,7 @@ export const uz: Dictionary = {
     unavailable: "Bu serverda Telegram mavjud emas.",
     failed: "Telegramni ulab bo‘lmadi. Qayta urinib ko‘ring.",
   },
+  purpose: purposeUz,
   sharing: sharingUz,
   types: {
     note: "Eslatmalar",
