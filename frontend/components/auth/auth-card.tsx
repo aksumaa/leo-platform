@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
@@ -58,6 +58,15 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
 
   const googleState = searchParams.get("google");
   const googleError = searchParams.get("google_error");
+  const googleSessionStarted = useRef(false);
+  const acceptAuthTokensRef = useRef(acceptAuthTokens);
+  const routerRef = useRef(router);
+  const tRef = useRef(t);
+  useEffect(() => {
+    acceptAuthTokensRef.current = acceptAuthTokens;
+    routerRef.current = router;
+    tRef.current = t;
+  });
 
   useEffect(() => {
     if (!googleError) return;
@@ -68,8 +77,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   }, [googleError, t]);
 
   useEffect(() => {
-    if (googleState !== "complete") return;
-    let active = true;
+    if (googleState !== "complete" || googleSessionStarted.current) return;
+    googleSessionStarted.current = true;
     setGoogleBusy(true);
     setError(null);
     apiFetch<TokenResponse>("/api/auth/google/session", {
@@ -78,20 +87,16 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
       timeoutHandling: "local",
     })
       .then((tokens) => {
-        if (!active) return;
-        const signedIn = acceptAuthTokens(tokens);
-        router.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
+        const signedIn = acceptAuthTokensRef.current(tokens);
+        routerRef.current.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
       })
       .catch(() => {
-        if (active) setError(t.auth.googleFailed);
+        setError(tRef.current.auth.googleFailed);
       })
       .finally(() => {
-        if (active) setGoogleBusy(false);
+        setGoogleBusy(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [googleState, acceptAuthTokens, router, t]);
+  }, [googleState]);
 
   useEffect(() => {
     if (googleState !== "link") return;
@@ -143,7 +148,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
       return;
     }
     setGoogleBusy(true);
-    window.location.assign(`${API_URL}/api/auth/google/start`);
+    const startUrl = new URL("/api/auth/google/start", API_URL || window.location.origin).toString();
+    window.location.assign(startUrl);
   }
 
   async function onSubmit(event?: FormEvent) {

@@ -462,6 +462,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBootAttempt((value) => value + 1);
   }, []);
 
+  const acceptAuthTokens = useCallback(
+    (result: TokenResponse) => {
+      setError(null);
+      setSessionError(null);
+      setTokens(result.access_token, result.refresh_token, true);
+      applyUser(result.user);
+      void loadWorkspace();
+      return result.user;
+    },
+    [applyUser, loadWorkspace],
+  );
+
   useEffect(() => {
     void apiFetch<{ file_uploads_enabled?: boolean; google_oauth_configured?: boolean }>("/api/health", SILENT)
       .then((health) => {
@@ -678,14 +690,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return "invalid";
       }
     },
-    acceptAuthTokens: (result: TokenResponse) => {
-      setError(null);
-      setSessionError(null);
-      setTokens(result.access_token, result.refresh_token, true);
-      applyUser(result.user);
-      void loadWorkspace();
-      return result.user;
-    },
+    acceptAuthTokens,
     logout: async () => {
       const refresh = getRefreshToken();
       try {

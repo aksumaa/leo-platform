@@ -62,3 +62,44 @@ test("Google button hides in Mini App, shows errors, and confirms password befor
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
 });
+
+test("google=complete calls /api/auth/google/session exactly once and redirects without false errors", async ({ page, request }) => {
+  const apiURL = process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8000";
+  const email = `gcomplete-${Date.now()}@example.com`;
+  const reg = await request.post(`${apiURL}/api/auth/register`, {
+    data: { email, password: "TestPass123!", full_name: "Google Complete User" },
+  });
+  expect(reg.status()).toBe(201);
+  const auth = await reg.json();
+  await request.post(`${apiURL}/api/auth/onboarding/complete`, {
+    headers: { Authorization: `Bearer ${auth.access_token}` },
+    data: { preferred_language: "en", libraries: ["Work"] },
+  });
+  const me = await (await request.get(`${apiURL}/api/auth/me`, { headers: { Authorization: `Bearer ${auth.access_token}` } })).json();
+
+  let sessionCalls = 0;
+  await page.route("**/api/auth/google/session", (route) => {
+    sessionCalls += 1;
+    if (sessionCalls > 1) {
+      return route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Google sign-in session expired" }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        access_token: auth.access_token,
+        refresh_token: auth.refresh_token,
+        token_type: "bearer",
+        user: me,
+      }),
+    });
+  });
+
+  await page.goto("/login?google=complete");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(sessionCalls).toBe(1);
+});
