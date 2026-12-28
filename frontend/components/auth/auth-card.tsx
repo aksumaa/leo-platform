@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
-import { useApp, type AuthFailure } from "@/components/providers/app-provider";
+import { useApp, type AuthFailure, type TokenResponse } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
+import { API_URL, ApiError, apiFetch } from "@/lib/client";
 import { returnPath } from "@/lib/sharing";
+import { isTelegramMiniApp } from "@/lib/telegram";
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -23,8 +25,9 @@ function passwordScore(password: string): number {
 }
 
 export function AuthCard({ mode }: { mode: "login" | "signup" }) {
-  const { ready, user, t, login, signup, error: workspaceError } = useApp();
+  const { ready, user, t, login, signup, acceptAuthTokens, googleOAuthConfigured, error: workspaceError } = useApp();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,14 +37,114 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [googleNotice, setGoogleNotice] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [linkEmail, setLinkEmail] = useState<string | null>(null);
+  const [linkPassword, setLinkPassword] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [inMiniApp, setInMiniApp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<AuthFailure | null>(null);
   const score = useMemo(() => passwordScore(password), [password]);
 
   useEffect(() => {
+    setInMiniApp(isTelegramMiniApp());
+  }, []);
+
+  useEffect(() => {
     if (!ready || !user) return;
     router.replace(user.onboardingComplete ? returnPath() : "/onboarding");
   }, [ready, user, router]);
+
+  const googleState = searchParams.get("google");
+  const googleError = searchParams.get("google_error");
+
+  useEffect(() => {
+    if (!googleError) return;
+    if (googleError === "cancelled") setError(t.auth.googleCancelled);
+    else if (googleError === "invalid_state") setError(t.auth.googleStateInvalid);
+    else if (googleError === "unavailable" || googleError === "link_unavailable") setError(t.auth.googleUnavailable);
+    else setError(t.auth.googleFailed);
+  }, [googleError, t]);
+
+  useEffect(() => {
+    if (googleState !== "complete") return;
+    let active = true;
+    setGoogleBusy(true);
+    setError(null);
+    apiFetch<TokenResponse>("/api/auth/google/session", {
+      method: "POST",
+      credentials: "include",
+      timeoutHandling: "local",
+    })
+      .then((tokens) => {
+        if (!active) return;
+        const signedIn = acceptAuthTokens(tokens);
+        router.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
+      })
+      .catch(() => {
+        if (active) setError(t.auth.googleFailed);
+      })
+      .finally(() => {
+        if (active) setGoogleBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [googleState, acceptAuthTokens, router, t]);
+
+  useEffect(() => {
+    if (googleState !== "link") return;
+    let active = true;
+    apiFetch<{ email: string }>("/api/auth/google/pending", {
+      credentials: "include",
+      timeoutHandling: "local",
+    })
+      .then((data) => {
+        if (active) setLinkEmail(data.email);
+      })
+      .catch(() => {
+        if (active) setError(t.auth.googleLinkExpired);
+      });
+    return () => {
+      active = false;
+    };
+  }, [googleState, t]);
+
+  async function onLinkSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (linkBusy || !linkPassword) return;
+    setLinkError(null);
+    setLinkBusy(true);
+    try {
+      const tokens = await apiFetch<TokenResponse>("/api/auth/google/link", {
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ password: linkPassword }),
+        timeoutHandling: "local",
+      });
+      const signedIn = acceptAuthTokens(tokens);
+      router.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setLinkError(err.message.toLowerCase().includes("expired") ? t.auth.googleLinkExpired : t.auth.googleInvalidPassword);
+      } else {
+        setLinkError(t.auth.googleFailed);
+      }
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  function startGoogle() {
+    setError(null);
+    if (googleOAuthConfigured === false) {
+      setGoogleNotice(true);
+      return;
+    }
+    setGoogleBusy(true);
+    window.location.assign(`${API_URL}/api/auth/google/start`);
+  }
 
   async function onSubmit(event?: FormEvent) {
     event?.preventDefault();
@@ -102,6 +205,30 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
           </h1>
         </div>
         <Notice>{t.auth.localNotice}</Notice>
+        {linkEmail ? (
+          <form className="grid gap-4 rounded-xl border border-border bg-surface-muted p-4" onSubmit={(event) => void onLinkSubmit(event)}>
+            <div>
+              <h2 className="font-semibold text-navy">{t.auth.googleLinkTitle}</h2>
+              <p className="mt-1 text-sm text-muted">
+                {t.auth.googleLinkBody} ({linkEmail})
+              </p>
+            </div>
+            <Field label={t.auth.password}>
+              <Input
+                type="password"
+                value={linkPassword}
+                onChange={(event) => setLinkPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </Field>
+            {linkError ? <p className="text-sm text-danger">{linkError}</p> : null}
+            <Button type="submit" disabled={linkBusy}>
+              {linkBusy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
+              {t.auth.googleLinkSubmit}
+            </Button>
+          </form>
+        ) : null}
         <form className="grid gap-4" onSubmit={(event) => void onSubmit(event)}>
           {mode === "signup" ? (
             <Field label={t.auth.fullName}>
@@ -181,12 +308,15 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
           </Button>
         </form>
-        <>
-          <Button type="button" variant="secondary" onClick={() => setGoogleNotice(true)}>
-            {t.auth.google}
-          </Button>
-          {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
-        </>
+        {!inMiniApp ? (
+          <>
+            <Button type="button" variant="secondary" disabled={googleBusy} onClick={startGoogle}>
+              {googleBusy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
+              {googleBusy ? t.auth.googleSigningIn : t.auth.google}
+            </Button>
+            {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
+          </>
+        ) : null}
         <div className="flex flex-wrap gap-3 text-sm text-muted">
           {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
           <Link href="/">{t.auth.backHome}</Link>

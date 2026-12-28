@@ -43,7 +43,7 @@ import type {
 } from "@/lib/types";
 import { getDictionary } from "@/locales";
 
-interface TokenResponse {
+export interface TokenResponse {
   access_token: string;
   refresh_token: string;
   user: ApiUser;
@@ -183,10 +183,12 @@ interface AppContextValue {
   sessionError: string | null;
   retrySession: () => void;
   fileUploadsEnabled: boolean;
+  googleOAuthConfigured: boolean | null;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
   signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
   login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
+  acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null; purpose?: Purpose }) => Promise<void>;
@@ -345,6 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [error, setError] = useState<string | null>(null);
   const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
+  const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState<boolean | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
@@ -460,10 +463,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void apiFetch<{ file_uploads_enabled?: boolean }>("/api/health", SILENT)
+    void apiFetch<{ file_uploads_enabled?: boolean; google_oauth_configured?: boolean }>("/api/health", SILENT)
       .then((health) => {
         if (typeof health.file_uploads_enabled === "boolean") {
           setFileUploadsEnabled(health.file_uploads_enabled);
+        }
+        if (typeof health.google_oauth_configured === "boolean") {
+          setGoogleOAuthConfigured(health.google_oauth_configured);
         }
       })
       .catch(() => {
@@ -608,6 +614,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sessionError,
     retrySession,
     fileUploadsEnabled,
+    googleOAuthConfigured,
     reloadWorkspace,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
@@ -670,6 +677,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setError(err instanceof Error ? err.message : "Could not sign in");
         return "invalid";
       }
+    },
+    acceptAuthTokens: (result: TokenResponse) => {
+      setError(null);
+      setSessionError(null);
+      setTokens(result.access_token, result.refresh_token, true);
+      applyUser(result.user);
+      void loadWorkspace();
+      return result.user;
     },
     logout: async () => {
       const refresh = getRefreshToken();
