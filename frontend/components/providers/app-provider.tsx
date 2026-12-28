@@ -24,6 +24,7 @@ import {
   type ApiRequestInit,
 } from "@/lib/client";
 import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
+import { getTelegramInitData, initTelegramWebApp } from "@/lib/telegram";
 import type {
   Book,
   Chapter,
@@ -42,7 +43,7 @@ import type {
 } from "@/lib/types";
 import { getDictionary } from "@/locales";
 
-interface TokenResponse {
+export interface TokenResponse {
   access_token: string;
   refresh_token: string;
   user: ApiUser;
@@ -182,10 +183,12 @@ interface AppContextValue {
   sessionError: string | null;
   retrySession: () => void;
   fileUploadsEnabled: boolean;
+  googleOAuthConfigured: boolean | null;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
   signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
   login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
+  acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null; purpose?: Purpose }) => Promise<void>;
@@ -344,6 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [error, setError] = useState<string | null>(null);
   const [fileUploadsEnabled, setFileUploadsEnabled] = useState(true);
+  const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState<boolean | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
@@ -458,11 +462,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBootAttempt((value) => value + 1);
   }, []);
 
+  const acceptAuthTokens = useCallback(
+    (result: TokenResponse) => {
+      setError(null);
+      setSessionError(null);
+      setTokens(result.access_token, result.refresh_token, true);
+      applyUser(result.user);
+      void loadWorkspace();
+      return result.user;
+    },
+    [applyUser, loadWorkspace],
+  );
+
   useEffect(() => {
-    void apiFetch<{ file_uploads_enabled?: boolean }>("/api/health", SILENT)
+    void apiFetch<{ file_uploads_enabled?: boolean; google_oauth_configured?: boolean }>("/api/health", SILENT)
       .then((health) => {
         if (typeof health.file_uploads_enabled === "boolean") {
           setFileUploadsEnabled(health.file_uploads_enabled);
+        }
+        if (typeof health.google_oauth_configured === "boolean") {
+          setGoogleOAuthConfigured(health.google_oauth_configured);
         }
       })
       .catch(() => {
@@ -487,8 +506,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async function boot() {
       if (cachedTheme) setThemeState(cachedTheme);
       if (cachedLocale) applyLocale(cachedLocale);
+      initTelegramWebApp();
+      const initData = getTelegramInitData();
+
+      async function loginWithMiniApp(): Promise<boolean> {
+        if (!initData) return false;
+        try {
+          const auth = await apiFetch<TokenResponse>("/api/auth/telegram", {
+            method: "POST",
+            body: JSON.stringify({ init_data: initData }),
+            timeoutHandling: "silent",
+          });
+          if (cancelled) return true;
+          setTokens(auth.access_token, auth.refresh_token, true);
+          applyUser(auth.user);
+          if (auth.user.onboarding_complete) await loadWorkspace();
+          else void loadWorkspace();
+          return true;
+        } catch (err) {
+          // 404 means this Telegram user has not linked a LEO account yet; let them sign in normally.
+          if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 503)) {
+            return false;
+          }
+          throw err;
+        }
+      }
+
       try {
-        if (!getAccessToken() && !getRefreshToken()) return;
+        if (!getAccessToken() && !getRefreshToken()) {
+          await loginWithMiniApp();
+          return;
+        }
         const me = await apiFetch<ApiUser>("/api/auth/me", LOCAL);
         if (cancelled) return;
         applyUser(me);
@@ -499,6 +547,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (err instanceof ApiError && err.status === 401) {
           clearTokens();
           setUser(null);
+          try {
+            if (await loginWithMiniApp()) return;
+          } catch {
+            // Fall through to unauthenticated state if Mini App login also fails.
+          }
         } else {
           const dictionary = getDictionary(localeRef.current);
           setSessionError(isRequestTimeout(err) ? dictionary.app.requestTimeout : dictionary.app.requestFailed);
@@ -573,6 +626,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sessionError,
     retrySession,
     fileUploadsEnabled,
+    googleOAuthConfigured,
     reloadWorkspace,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
@@ -636,6 +690,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return "invalid";
       }
     },
+    acceptAuthTokens,
     logout: async () => {
       const refresh = getRefreshToken();
       try {

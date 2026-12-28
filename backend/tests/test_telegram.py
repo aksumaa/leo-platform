@@ -1,8 +1,13 @@
+import hashlib
+import hmac
 import itertools
+import json
 import logging
 import random
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
 import httpx
 import pytest
@@ -366,3 +371,53 @@ def test_webhook_status(bot, client, auth_headers, monkeypatch):
     monkeypatch.setattr(telegram, "call", fake_call)
     body = client.get("/api/telegram/webhook-status", headers=auth_headers).json()
     assert body == {"registered": True, "pending_updates": 0, "has_recent_error": False, "commands": ["start"]}
+
+
+def _build_init_data(bot_token: str, user: dict, auth_date: int | None = None, tamper_hash: str | None = None) -> str:
+    fields = {
+        "auth_date": str(int(time.time()) if auth_date is None else auth_date),
+        "query_id": "AAHdF6IQAAAAAN0XohDhrOrc",
+        "user": json.dumps(user, separators=(",", ":")),
+    }
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    sig = tamper_hash or hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    return urlencode({**fields, "hash": sig})
+
+
+def test_mini_app_login_requires_bot_token(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "bot_token", "")
+    init_data = _build_init_data(TOKEN, {"id": 987654321, "first_name": "Aziz"})
+    response = client.post("/api/auth/telegram", json={"init_data": init_data})
+    assert response.status_code == 503
+
+
+def test_mini_app_login_verifies_init_data_and_issues_tokens(bot, client, auth_headers):
+    chat = bot.link(auth_headers)
+    me = client.get("/api/auth/me", headers=auth_headers).json()
+
+    init_data = _build_init_data(TOKEN, {"id": chat, "first_name": "Aziz"})
+    response = client.post("/api/auth/telegram", json={"init_data": init_data})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["user"]["id"] == me["id"]
+    assert body["access_token"]
+    assert body["refresh_token"]
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}).status_code == 200
+
+
+def test_mini_app_login_rejects_tampered_and_expired_init_data(bot, client, auth_headers):
+    chat = bot.link(auth_headers)
+    tampered = _build_init_data(TOKEN, {"id": chat, "first_name": "Aziz"}, tamper_hash="0" * 64)
+    assert client.post("/api/auth/telegram", json={"init_data": tampered}).status_code == 401
+
+    expired = _build_init_data(TOKEN, {"id": chat, "first_name": "Aziz"}, auth_date=int(time.time()) - 90_000)
+    assert client.post("/api/auth/telegram", json={"init_data": expired}).status_code == 401
+
+    assert client.post("/api/auth/telegram", json={"init_data": "auth_date=12345"}).status_code == 401
+
+
+def test_mini_app_login_returns_404_when_telegram_not_linked(bot, client):
+    unlinked = _build_init_data(TOKEN, {"id": 555666777888, "first_name": "Unlinked"})
+    response = client.post("/api/auth/telegram", json={"init_data": unlinked})
+    assert response.status_code == 404
