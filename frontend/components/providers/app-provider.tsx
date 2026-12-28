@@ -24,6 +24,7 @@ import {
   type ApiRequestInit,
 } from "@/lib/client";
 import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
+import { getTelegramInitData, initTelegramWebApp } from "@/lib/telegram";
 import type {
   Book,
   Chapter,
@@ -487,8 +488,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async function boot() {
       if (cachedTheme) setThemeState(cachedTheme);
       if (cachedLocale) applyLocale(cachedLocale);
+      initTelegramWebApp();
+      const initData = getTelegramInitData();
+
+      async function loginWithMiniApp(): Promise<boolean> {
+        if (!initData) return false;
+        try {
+          const auth = await apiFetch<TokenResponse>("/api/auth/telegram", {
+            method: "POST",
+            body: JSON.stringify({ init_data: initData }),
+            timeoutHandling: "silent",
+          });
+          if (cancelled) return true;
+          setTokens(auth.access_token, auth.refresh_token, true);
+          applyUser(auth.user);
+          if (auth.user.onboarding_complete) await loadWorkspace();
+          else void loadWorkspace();
+          return true;
+        } catch (err) {
+          // 404 means this Telegram user has not linked a LEO account yet; let them sign in normally.
+          if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 503)) {
+            return false;
+          }
+          throw err;
+        }
+      }
+
       try {
-        if (!getAccessToken() && !getRefreshToken()) return;
+        if (!getAccessToken() && !getRefreshToken()) {
+          await loginWithMiniApp();
+          return;
+        }
         const me = await apiFetch<ApiUser>("/api/auth/me", LOCAL);
         if (cancelled) return;
         applyUser(me);
@@ -499,6 +529,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (err instanceof ApiError && err.status === 401) {
           clearTokens();
           setUser(null);
+          try {
+            if (await loginWithMiniApp()) return;
+          } catch {
+            // Fall through to unauthenticated state if Mini App login also fails.
+          }
         } else {
           const dictionary = getDictionary(localeRef.current);
           setSessionError(isRequestTimeout(err) ? dictionary.app.requestTimeout : dictionary.app.requestFailed);

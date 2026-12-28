@@ -114,3 +114,63 @@ test("daily limits show a clear message", async ({ page, request }) => {
   await page.getByRole("button", { name: "Transcribe", exact: true }).click();
   await expect(page.getByTestId("voice-to-text").getByRole("alert")).toContainText("daily transcription limit");
 });
+
+test("Mini App uses openTelegramLink and logs in via verified initData", async ({ page, request }) => {
+  const headers = await signIn(page, request);
+  let scriptRequested = false;
+  await page.route("https://telegram.org/js/telegram-web-app.js", (route) => {
+    scriptRequested = true;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/javascript",
+      body: `
+        window.__openedTgLinks = window.__openedTgLinks || [];
+        window.Telegram = {
+          WebApp: {
+            initData: "query_id=test&user=%7B%22id%22%3A123%7D&auth_date=1700000000&hash=abc",
+            ready: function () {},
+            expand: function () {},
+            openTelegramLink: function (url) { window.__openedTgLinks.push(url); },
+          },
+        };
+      `,
+    });
+  });
+  // Unlinked Telegram user falls back to normal session; Settings Connect uses openTelegramLink without window.open.
+  await page.route("**/api/auth/telegram", (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "Not linked" }) }),
+  );
+  await page.goto("/settings");
+  expect(scriptRequested).toBe(true);
+  const panel = page.getByTestId("telegram-connection");
+  await panel.getByRole("button", { name: "Connect Telegram" }).click();
+  await expect(panel.getByRole("link", { name: "Open Telegram" })).toBeVisible();
+  const opened = await page.evaluate(() => (window as unknown as { __openedTgLinks: string[] }).__openedTgLinks);
+  expect(opened.length).toBe(1);
+  expect(opened[0]).toMatch(/^https:\/\/t\.me\/leo_e2e_bot\?start=[A-Za-z0-9_-]+$/);
+
+  // When Mini App initData is linked and local tokens are absent, AppProvider signs in via /api/auth/telegram.
+  const me = await (await request.get(`${apiURL}/api/auth/me`, { headers })).json();
+  const tokens = await page.evaluate(() => ({
+    access: window.localStorage.getItem("leo.access"),
+    refresh: window.localStorage.getItem("leo.refresh"),
+  }));
+  await page.evaluate(() => {
+    window.localStorage.removeItem("leo.access");
+    window.localStorage.removeItem("leo.refresh");
+  });
+  await page.route("**/api/auth/telegram", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        access_token: tokens.access,
+        refresh_token: tokens.refresh,
+        token_type: "bearer",
+        user: me,
+      }),
+    }),
+  );
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/dashboard$/);
+});

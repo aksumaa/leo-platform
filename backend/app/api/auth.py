@@ -21,10 +21,12 @@ from app.schemas import (
     RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
+    TelegramMiniAppAuthRequest,
     TokenResponse,
     UserOut,
     UserUpdate,
 )
+from app.services.telegram import verify_init_data
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -238,3 +240,20 @@ def google_callback() -> dict:
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Google OAuth callback is prepared and waits for client credentials",
     )
+
+
+@router.post("/telegram", response_model=TokenResponse)
+def telegram_mini_app_login(payload: TelegramMiniAppAuthRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    bot_token = get_settings().bot_token
+    if not bot_token:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Telegram is not configured on this server")
+    try:
+        tg_user = verify_init_data(payload.init_data, bot_token)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram Mini App data") from None
+    user = db.query(User).filter(User.telegram_id == tg_user["id"]).one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Telegram account is not linked to a LEO account")
+    _ensure_dashboard(db, user)
+    db.commit()
+    return _issue_tokens(db, user, remember=True)

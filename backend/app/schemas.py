@@ -28,6 +28,10 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class TelegramMiniAppAuthRequest(BaseModel):
+    init_data: str = Field(min_length=1, max_length=8192)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str

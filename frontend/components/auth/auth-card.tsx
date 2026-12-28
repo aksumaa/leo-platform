@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
@@ -23,7 +23,7 @@ function passwordScore(password: string): number {
 }
 
 export function AuthCard({ mode }: { mode: "login" | "signup" }) {
-  const { t, login, signup, error: workspaceError } = useApp();
+  const { ready, user, t, login, signup, error: workspaceError } = useApp();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -37,6 +37,11 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<AuthFailure | null>(null);
   const score = useMemo(() => passwordScore(password), [password]);
+
+  useEffect(() => {
+    if (!ready || !user) return;
+    router.replace(user.onboardingComplete ? returnPath() : "/onboarding");
+  }, [ready, user, router]);
 
   async function onSubmit(event?: FormEvent) {
     event?.preventDefault();
