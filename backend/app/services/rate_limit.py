@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import RateLimitEvent
 
+
 def _hash(key: str) -> str:
     return hmac.new(get_settings().jwt_secret.encode(), f"rate:{key}".encode(), hashlib.sha256).hexdigest()
 

@@ -11,6 +11,7 @@ from app.services.metering import bind_user
 
 bearer = HTTPBearer(auto_error=False)
 
+
 def _revoked(user: User, token: str) -> bool:
     return user.sessions_revoked_at is not None and access_token_issued_at(token) <= user.sessions_revoked_at
 

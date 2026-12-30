@@ -58,3 +58,11 @@ Updated 2026-12-30. PRs #13 and #14 merged into main; PR #15 approved for merge.
 ## Next
 Finish live checks, then wait for OK before starting coins.
 Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.
+
+## Account security (PR #22)
+- [x] Migration `b5d1e7a3c948` (follows `a8d3e5f10c27`): `rate_limit_events`, `reauth_proofs`, `users.sessions_revoked_at`
+- [x] Local tests: 155 backend and 54 Playwright pass; lint and build pass
+- [x] Trial merge with #19 and #21 passes locally once migrations are chained
+- [ ] Whichever of #19, #21, #22 merges later must point its `down_revision` at the current head
+- [ ] Once all three are in: record coin reward claims when an email or Telegram id is added later
+- [ ] User: back up the database, then OK to merge

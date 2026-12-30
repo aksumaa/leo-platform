@@ -357,8 +357,10 @@ function DeleteForm({
 }
 
 export function AccountSecuritySettings() {
-  const { t, locale } = useApp();
+  const { t, locale, user } = useApp();
   const a = accountText[locale];
+  // Reload when an email is added elsewhere on the page.
+  const email = user?.email ?? null;
   const [security, setSecurity] = useState<AccountSecurity | null>(null);
   const [google, setGoogle] = useState<GoogleReturn | null>(null);
   const [loadProblem, setLoadProblem] = useState<AccountProblem | null>(null);
@@ -386,7 +388,7 @@ export function AccountSecuritySettings() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, email]);;
 
   if (loadProblem) {
     return (
