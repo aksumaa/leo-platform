@@ -1,12 +1,14 @@
+"""Mini App sign-up and one-tap linking. Sign-in itself stays on POST /api/auth/telegram."""
+
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.auth import _add_user, _ensure_dashboard, _issue_tokens
+from app.api.auth import _add_user, _issue_tokens
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.deps import get_current_user
@@ -15,7 +17,15 @@ from app.schemas import TokenResponse
 from app.services import telegram
 from app.services.telegram_text import LANGUAGES
 
-router = APIRouter(prefix="/webapp")
+router = APIRouter(prefix="/telegram/webapp", tags=["telegram"])
+
+
+class TelegramWebAppError(Exception):
+    def __init__(self, status_code: int, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.code = code
+        self.detail = detail
 
 
 class WebAppRequest(BaseModel):
@@ -26,25 +36,23 @@ class WebAppRegister(WebAppRequest):
     language: Literal["en", "ru", "uz"] | None = None
 
 
-class WebAppSession(BaseModel):
-    linked: bool
-    language: str
-    session: TokenResponse | None = None
-
-
-def telegram_error(status: int, code: str, detail: str) -> HTTPException:
-    return HTTPException(status_code=status, detail={"code": code, "message": detail})
-
-
 def _verified(payload: WebAppRequest) -> dict:
-    if not get_settings().telegram_configured:
-        raise telegram_error(503, "not_configured", "Telegram is not configured on this server")
+    settings = get_settings()
+    if not settings.telegram_configured:
+        raise TelegramWebAppError(503, "not_configured", "Telegram is not configured on this server")
+    invalid = TelegramWebAppError(400, "invalid_init_data", "Invalid Telegram session")
+    # 400 keeps a rejected Telegram session apart from an expired LEO token.
     try:
-        return telegram.verify_init_data(payload.init_data)
-    except telegram.InitDataError as exc:
-        detail = "Telegram session has expired" if exc.code == "expired_init_data" else "Invalid Telegram session"
-        # 400 keeps a rejected Telegram session apart from an expired LEO token.
-        raise telegram_error(400, exc.code, detail) from None
+        sender = telegram.verify_init_data(payload.init_data, settings.bot_token)
+    except ValueError as exc:
+        if str(exc) == "Expired initData":
+            raise TelegramWebAppError(400, "expired_init_data", "Telegram session has expired") from None
+        raise invalid from None
+    except TypeError:  # compare_digest rejects non-ASCII hashes.
+        raise invalid from None
+    if sender["id"] >= 2**63 or sender.get("is_bot"):
+        raise invalid
+    return sender
 
 
 def _linked(db: Session, telegram_id: int) -> User | None:
@@ -60,7 +68,8 @@ def _language(db: Session, sender: dict) -> str:
     return "en"
 
 
-def _reset_chat(db: Session, telegram_id: int) -> None:
+def reset_chat(db: Session, telegram_id: int) -> None:
+    """Forget bot state left by a previously linked account."""
     db.execute(insert(TelegramChat).values(telegram_id=telegram_id).on_conflict_do_nothing())
     db.query(TelegramChat).filter(TelegramChat.telegram_id == telegram_id).update(
         {
@@ -73,15 +82,11 @@ def _reset_chat(db: Session, telegram_id: int) -> None:
     )
 
 
-@router.post("/login", response_model=WebAppSession)
-def webapp_login(payload: WebAppRequest, db: Session = Depends(get_db)) -> WebAppSession:
+@router.post("/status")
+def webapp_status(payload: WebAppRequest, db: Session = Depends(get_db)) -> dict:
     sender = _verified(payload)
     user = _linked(db, sender["id"])
-    if user is None:
-        return WebAppSession(linked=False, language=_language(db, sender))
-    _ensure_dashboard(db, user)
-    db.commit()
-    return WebAppSession(linked=True, language=user.preferred_language, session=_issue_tokens(db, user))
+    return {"linked": user is not None, "language": user.preferred_language if user else _language(db, sender)}
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -102,7 +107,7 @@ def webapp_register(payload: WebAppRegister, db: Session = Depends(get_db)) -> T
     )
     try:
         _add_user(db, user)
-        _reset_chat(db, sender["id"])
+        reset_chat(db, sender["id"])
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -116,20 +121,21 @@ def webapp_register(payload: WebAppRegister, db: Session = Depends(get_db)) -> T
 def webapp_link(payload: WebAppRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     sender = _verified(payload)
     telegram_id = sender["id"]
+    taken = TelegramWebAppError(409, "telegram_taken", "This Telegram account is connected to another LEO account")
     user = db.query(User).filter(User.id == user.id).with_for_update().populate_existing().one()
     if user.telegram_id == telegram_id:
         return {"configured": True, "connected": True}
     if user.telegram_id is not None:
-        raise telegram_error(409, "already_connected", "Telegram is already connected")
+        raise TelegramWebAppError(409, "already_connected", "Telegram is already connected")
     if _linked(db, telegram_id) is not None:
-        raise telegram_error(409, "telegram_taken", "This Telegram account is connected to another LEO account")
+        raise taken
     user.telegram_id = telegram_id
     try:
         db.flush()
-        _reset_chat(db, telegram_id)
+        reset_chat(db, telegram_id)
         db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise telegram_error(409, "telegram_taken", "This Telegram account is connected to another LEO account") from None
+        raise taken from None
     return {"configured": True, "connected": True}

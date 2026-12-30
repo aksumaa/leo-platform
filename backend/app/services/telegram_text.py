@@ -178,6 +178,9 @@ TEXTS = {
 SHELF_TEXTS = {
     "en": {
         "choose_shelf": "Choose a shelf, or leave it in Inbox.",
+        "choose_other": "It is in {shelf}. Choose another shelf:",
+        "change_shelf": "Change shelf",
+        "shelf_too_long": "That name is too long. Send up to {limit} characters.",
         "new_shelf": "+ New shelf",
         "shelf_name": "Send a name for the new shelf.",
         "cancel": "Cancel",
@@ -196,6 +199,9 @@ SHELF_TEXTS = {
     },
     "ru": {
         "choose_shelf": "Выберите полку или оставьте заметку во «Входящих».",
+        "choose_other": "Сейчас заметка в «{shelf}». Выберите другую полку:",
+        "change_shelf": "Сменить полку",
+        "shelf_too_long": "Слишком длинное название. Отправьте не больше {limit} символов.",
         "new_shelf": "+ Новая полка",
         "shelf_name": "Отправьте название новой полки.",
         "cancel": "Отмена",
@@ -214,6 +220,9 @@ SHELF_TEXTS = {
     },
     "uz": {
         "choose_shelf": "Javonni tanlang yoki yozuvni «Kiruvchi»da qoldiring.",
+        "choose_other": "Yozuv hozir «{shelf}» javonida. Boshqa javonni tanlang:",
+        "change_shelf": "Javonni almashtirish",
+        "shelf_too_long": "Nom juda uzun. {limit} tagacha belgi yuboring.",
         "new_shelf": "+ Yangi javon",
         "shelf_name": "Yangi javon nomini yuboring.",
         "cancel": "Bekor qilish",

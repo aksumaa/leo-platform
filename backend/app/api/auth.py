@@ -186,8 +186,9 @@ def add_credentials(
 ) -> UserOut:
     """Give a Telegram-only account an email and password for web sign-in."""
     user = db.query(User).filter(User.id == user.id).with_for_update().populate_existing().one()
-    if user.email:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This account already has an email and password")
+    # Google accounts have an email but no password; they must not be able to replace it here.
+    if user.email or user.password_hash or user.auth_accounts:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This account already has an email")
     email = payload.email.lower()
     taken = db.query(User).filter(User.email == email, User.id != user.id).one_or_none()
     if taken is not None:

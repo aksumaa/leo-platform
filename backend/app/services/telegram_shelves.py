@@ -37,14 +37,13 @@ def writable_shelf(db: Session, user: User, library_id: uuid.UUID | None) -> Lib
 
 
 def own_note(db: Session, user: User, thought_id: uuid.UUID | None) -> Thought | None:
-    """Return the user's own note when its current shelf is still writable."""
+    """Return the user's own note, locked for the move."""
     if thought_id is None:
         return None
     thought = db.query(Thought).filter(Thought.id == thought_id, Thought.user_id == user.id).with_for_update().one_or_none()
     if thought is None:
         return None
-    if thought.library_id is not None and writable_shelf(db, user, thought.library_id) is None:
-        return None
+    # The author keeps control of their own note even after losing access to a shared shelf.
     return thought
 
 

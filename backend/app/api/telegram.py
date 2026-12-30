@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.telegram_webapp import TelegramWebAppError, reset_chat
 from app.api.thoughts import _discard_audio, _store_embedding
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -20,7 +21,9 @@ from app.core.security import hash_token
 from app.deps import get_current_user
 from app.models import Document, Library, TelegramChat, TelegramLinkCode, TelegramUpdate, Thought, User
 from app.services import metering, telegram
+from app.services import telegram_shelves as shelves
 from app.services.ai import complete
+from app.services.permissions import SHARED_VISIBILITIES
 from app.services.retrieval import retrieve_notes
 from app.services.storage import store_bytes
 from app.services.telegram_text import LANGUAGE_NAMES, LANGUAGES, TEXTS
@@ -32,6 +35,7 @@ router = APIRouter(prefix="/telegram", tags=["telegram"])
 
 LINK_TTL = timedelta(minutes=10)
 QUESTION_TTL = timedelta(minutes=10)
+SHELF_TTL = timedelta(minutes=10)
 UPDATE_RETENTION = timedelta(days=3)
 MAX_UPDATE_BYTES = 1024 * 1024
 MESSAGE_LIMIT = 4000
@@ -91,9 +95,9 @@ def create_link(db: Session = Depends(get_db), user: User = Depends(get_current_
 @router.delete("/link", status_code=204)
 def disconnect(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> None:
     if user.telegram_id is not None:
-        db.query(TelegramChat).filter(TelegramChat.telegram_id == user.telegram_id).update(
-            {TelegramChat.awaiting_question_until: None}, synchronize_session=False
-        )
+        if not (user.email and (user.password_hash or user.auth_accounts)):
+            raise TelegramWebAppError(409, "credentials_required", "Add an email and password before disconnecting Telegram")
+        reset_chat(db, user.telegram_id)
         user.telegram_id = None
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
     db.commit()
@@ -228,11 +232,31 @@ class BotSession:
                 payload["reply_markup"] = {"inline_keyboard": keyboard}
             telegram.call("sendMessage", payload)
 
-    def _open_button(self, path: str = "") -> dict:
+    def _open_button(self, path: str = "", label: str = "open") -> dict:
         url = telegram.app_url(path)
         if url.startswith("https://"):
-            return {"text": self.t("open"), "web_app": {"url": url}}
-        return {"text": self.t("open"), "url": url}
+            return {"text": self.t(label), "web_app": {"url": url}}
+        return {"text": self.t(label), "url": url}
+
+    def _edit(self, message: dict, text: str, keyboard: list[list[dict]]) -> None:
+        """Replace the pressed message, or send a new one when it cannot be edited."""
+        message_id = message.get("message_id")
+        if isinstance(message_id, int):
+            try:
+                telegram.call(
+                    "editMessageText",
+                    {
+                        "chat_id": self.telegram_id,
+                        "message_id": message_id,
+                        "text": text,
+                        "link_preview_options": {"is_disabled": True},
+                        "reply_markup": {"inline_keyboard": keyboard},
+                    },
+                )
+                return
+            except telegram.TelegramError as exc:
+                logger.warning("%s", exc)
+        self.reply(text, keyboard)
 
     def _menu(self) -> list[list[dict]]:
         return [
@@ -251,6 +275,8 @@ class BotSession:
 
     def _set_awaiting(self, waiting: bool) -> None:
         self.chat.awaiting_question_until = datetime.now(UTC) + QUESTION_TTL if waiting else None
+        self.chat.shelf_thought_id = None
+        self.chat.shelf_until = None
         self.db.commit()
 
     def handle_callback(self, callback: dict) -> None:
@@ -259,6 +285,12 @@ class BotSession:
         except telegram.TelegramError as exc:
             logger.warning("%s", exc)
         data = str(callback.get("data") or "")
+        if data.startswith("sh:"):
+            self._shelf_action(data[3:].split(":"), callback.get("message") or {})
+            return
+        if data in ("ask", "help", "settings") or data.startswith("lang:"):
+            if self.chat.shelf_until is not None:
+                self._set_awaiting(False)
         if data == "ask":
             self._start_question()
         elif data == "help":
@@ -311,8 +343,13 @@ class BotSession:
             if until > datetime.now(UTC):
                 self._answer(text)
                 return
-        self._save_note(user, text)
-        self.reply(self.t("saved"))
+        pending, until = self.chat.shelf_thought_id, self.chat.shelf_until
+        if until is not None:
+            self._set_awaiting(False)
+            if until > datetime.now(UTC):
+                self._create_shelf(user, pending, text)
+                return
+        self._reply_saved(user, self._save_note(user, text), self.t("saved"))
 
     def _start(self, code: str) -> None:
         outcome = self._link(code) if code else None
@@ -349,6 +386,8 @@ class BotSession:
         if target.telegram_id is not None and target.telegram_id != self.telegram_id:
             self.db.commit()
             return "link_other"
+        if target.telegram_id is None:
+            reset_chat(self.db, self.telegram_id)
         target.telegram_id = self.telegram_id
         try:
             self.db.commit()
@@ -364,10 +403,13 @@ class BotSession:
             self._require_user()
 
     def _settings(self) -> None:
-        self.reply(
-            self.t("settings"),
-            [[{"text": LANGUAGE_NAMES[code], "callback_data": f"lang:{code}"} for code in LANGUAGES]],
-        )
+        text = self.t("settings")
+        keyboard = [[{"text": LANGUAGE_NAMES[code], "callback_data": f"lang:{code}"} for code in LANGUAGES]]
+        shelf = self._default_shelf(self.user) if self.user else None
+        if shelf is not None:
+            text = f"{self.t('default_is', shelf=self._shelf_name(shelf))}\n\n{text}"
+            keyboard.append([{"text": self.t("default_clear"), "callback_data": "sh:c"}])
+        self.reply(text, keyboard)
 
     def _start_question(self) -> None:
         if self._require_user() is None:
@@ -378,8 +420,8 @@ class BotSession:
     def _save_note(
         self, user: User, content: str, *, language: str | None = None, audio: AudioUpload | None = None
     ) -> Thought:
-        inbox = self.db.query(Library).filter(Library.user_id == user.id, Library.kind == "inbox").first()
-        library_id = inbox.id if inbox else None
+        target = self._default_shelf(user) or shelves.inbox_of(self.db, user)
+        library_id = target.id if target else None
         title = " ".join(content.split())[:48] or "Untitled"
         storage_key = None
         if audio and get_settings().audio_storage_enabled:
@@ -539,5 +581,164 @@ class BotSession:
             }.get(exc.code, "voice_failed")
             self.reply(self.t(key))
             return
-        self._save_note(user, result.text[:100_000], language=result.language, audio=audio)
-        self.reply(f"{result.text}\n\n{self.t('voice_saved')}")
+        thought = self._save_note(user, result.text[:100_000], language=result.language, audio=audio)
+        self._reply_saved(user, thought, self.t("voice_saved"), transcript=result.text)
+
+    # Shelves. Callback data is limited to 64 bytes, so ids are base64 encoded.
+
+    def _default_shelf(self, user: User) -> Library | None:
+        if self.chat.default_library_id is None:
+            return None
+        shelf = shelves.writable_shelf(self.db, user, self.chat.default_library_id)
+        if shelf is None:
+            self.chat.default_library_id = None
+            self.db.commit()
+        return shelf
+
+    def _shelf_name(self, shelf: Library) -> str:
+        return self.t("inbox") if shelf.kind == "inbox" else shelf.name
+
+    def _shelf_label(self, shelf: Library) -> str:
+        name = self._shelf_name(shelf)
+        if len(name) > 40:
+            name = name[:39] + "…"
+        return self.t("shared_mark", shelf=name) if shelf.visibility in SHARED_VISIBILITIES else name
+
+    @staticmethod
+    def _shelf_button(text: str, action: str, *ids) -> dict:
+        return {"text": text, "callback_data": ":".join(["sh", action, *(shelves.encode_id(i) for i in ids)])}
+
+    def _open_note(self, thought: Thought) -> dict:
+        return self._open_button(f"/thoughts/{thought.id}", "open_note")
+
+    def _picker(self, user: User, thought: Thought) -> list[list[dict]]:
+        options = shelves.recent_shelves(self.db, user, exclude=thought.library_id)
+        buttons = [self._shelf_button(self._shelf_label(s), "m", thought.id, s.id) for s in options]
+        rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([self._shelf_button(self.t("new_shelf"), "n", thought.id), self._open_note(thought)])
+        return rows
+
+    def _picker_prompt(self, thought: Thought) -> str:
+        current = self.db.get(Library, thought.library_id) if thought.library_id else None
+        if current is None or current.kind == "inbox":
+            return self.t("choose_shelf")
+        return self.t("choose_other", shelf=self._shelf_name(current))
+
+    def _reply_saved(self, user: User, thought: Thought, saved: str, transcript: str = "") -> None:
+        shelf = self._default_shelf(user)
+        if shelf is not None and thought.library_id == shelf.id:
+            status = self.t("saved_to", shelf=self._shelf_name(shelf))
+            keyboard = [[self._shelf_button(self.t("change_shelf"), "p", thought.id), self._open_note(thought)]]
+        else:
+            status = f"{saved}\n{self._picker_prompt(thought)}"
+            keyboard = self._picker(user, thought)
+        if not transcript:
+            self.reply(status, keyboard)
+        elif len(transcript) + len(status) + 2 <= MESSAGE_LIMIT:
+            self.reply(f"{transcript}\n\n{status}", keyboard)
+        else:
+            # Keep the transcript apart so editing the shelf status never cuts it.
+            self.reply(transcript)
+            self.reply(status, keyboard)
+
+    def _with_transcript(self, message: dict, thought: Thought, status: str) -> str:
+        """Keep a voice transcript that shares the message with the shelf status."""
+        transcript = thought.content.strip()
+        if thought.content_type == "voice" and transcript and str(message.get("text") or "").startswith(transcript + "\n\n"):
+            return f"{transcript}\n\n{status}"
+        return status
+
+    def _moved(self, thought: Thought, shelf: Library, *, undo: bool) -> tuple[str, list[list[dict]]]:
+        row = [self._open_note(thought)]
+        if undo:
+            row.append(self._shelf_button(self.t("undo"), "u", thought.id, shelf.id))
+        keyboard = [row]
+        if shelf.kind != "inbox" and self.chat.default_library_id != shelf.id:
+            keyboard.append([self._shelf_button(self.t("always_here"), "d", thought.id, shelf.id)])
+        return self.t("saved_to", shelf=self._shelf_name(shelf)), keyboard
+
+    def _commit_move(self, user: User) -> None:
+        self.db.commit()
+        cache_delete_prefix(f"thoughts:{user.id}:")
+
+    def _shelf_action(self, parts: list[str], message: dict) -> None:
+        user = self._require_user()
+        if user is None:
+            return
+        action, ids = parts[0], [shelves.decode_id(part) for part in parts[1:]]
+        if self.chat.shelf_until is not None:
+            self._set_awaiting(False)
+        if action == "c":
+            self.chat.default_library_id = None
+            self.db.commit()
+            self.reply(self.t("default_cleared"))
+            return
+        expected = {"m": 2, "u": 2, "d": 2, "n": 1, "p": 1, "x": 1}.get(action)
+        if expected is None or len(ids) != expected or None in ids:
+            self.reply(self.t("shelf_unavailable"))
+            return
+        thought = shelves.own_note(self.db, user, ids[0])
+        shelf = shelves.writable_shelf(self.db, user, ids[1]) if len(ids) == 2 else None
+        if thought is None or (len(ids) == 2 and shelf is None):
+            self.db.rollback()
+            self.reply(self.t("shelf_unavailable"))
+            return
+
+        if action == "n":
+            self.chat.awaiting_question_until = None
+            self.chat.shelf_thought_id = thought.id
+            self.chat.shelf_until = datetime.now(UTC) + SHELF_TTL
+            self.db.commit()
+            self.reply(self.t("shelf_name"), [[self._shelf_button(self.t("cancel"), "x", thought.id)]])
+            return
+        if action in ("p", "x"):
+            text, keyboard = self._picker_prompt(thought), self._picker(user, thought)
+        elif action == "m":
+            if thought.library_id == shelf.id:
+                self.db.rollback()
+                return  # A repeated tap on the same button.
+            shelves.move_note(self.db, user, thought, shelf)
+            self._commit_move(user)
+            text, keyboard = self._moved(thought, shelf, undo=True)
+        elif action == "u":
+            target = shelves.undo_move(self.db, user, thought, shelf)
+            if target is None:
+                self.db.rollback()
+                self.reply(self.t("shelf_unavailable"))
+                return
+            self._commit_move(user)
+            text = f"{self.t('undone', shelf=self._shelf_name(target))}\n{self._picker_prompt(thought)}"
+            keyboard = self._picker(user, thought)
+        else:  # "d"
+            if shelf.kind == "inbox":
+                self.db.rollback()
+                self.reply(self.t("shelf_unavailable"))
+                return
+            self.chat.default_library_id = shelf.id
+            self.db.commit()
+            text = self.t("default_set", shelf=self._shelf_name(shelf))
+            keyboard = [[self._open_note(thought), {"text": self.t("default_clear"), "callback_data": "sh:c"}]]
+        text = self._with_transcript(message, thought, text)
+        self.db.commit()
+        self._edit(message, text, keyboard)
+
+    def _create_shelf(self, user: User, thought_id, name: str) -> None:
+        thought = shelves.own_note(self.db, user, thought_id)
+        if thought is None:
+            self.db.rollback()
+            self.reply(self.t("shelf_unavailable"))
+            return
+        if len(" ".join(name.split())) > shelves.SHELF_NAME_LIMIT:
+            self.chat.shelf_thought_id = thought.id
+            self.chat.shelf_until = datetime.now(UTC) + SHELF_TTL
+            self.db.commit()
+            self.reply(
+                self.t("shelf_too_long", limit=shelves.SHELF_NAME_LIMIT),
+                [[self._shelf_button(self.t("cancel"), "x", thought.id)]],
+            )
+            return
+        shelf = shelves.create_shelf(self.db, user, name)
+        moved = thought.library_id != shelf.id
+        shelves.move_note(self.db, user, thought, shelf)
+        self._commit_move(user)
+        self.reply(*self._moved(thought, shelf, undo=moved))
