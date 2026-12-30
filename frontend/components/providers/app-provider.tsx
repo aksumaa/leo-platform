@@ -187,7 +187,7 @@ interface AppContextValue {
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
   signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
-  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
+  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
   acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
@@ -524,6 +524,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           else void loadWorkspace();
           return true;
         } catch (err) {
+          if (err instanceof ApiError && err.status === 403) {
+            setError(getDictionary(localeRef.current).admin.accountBlocked);
+            return false;
+          }
           // 404 means this Telegram user has not linked a LEO account yet; let them sign in normally.
           if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 503)) {
             return false;
@@ -684,6 +688,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return result.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return "invalid";
+        if (err instanceof ApiError && err.status === 403) return "blocked";
         const failure = authFailure(err);
         if (failure) return failure;
         setError(err instanceof Error ? err.message : "Could not sign in");
