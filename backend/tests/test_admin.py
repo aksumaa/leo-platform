@@ -72,7 +72,7 @@ def test_panel_is_off_without_valid_config(client, configured, monkeypatch, fiel
 def test_every_admin_route_rejects_users(client, configured, auth_headers):
     target = uuid.uuid4()
     routes = [
-        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None), ("get", "/reports", None), ("get", "/errors", None),
+        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None), ("get", "/reports", None), ("get", "/errors", None), ("post", f"/reports/{target}/resolve", None),
         ("get", f"/users/{target}", None), ("put", f"/users/{target}/plan", {"plan": "pro"}),
         ("put", f"/users/{target}/block", {"blocked": True}),
     ]
@@ -266,3 +266,33 @@ def test_reports_list(client, admin):
 
     assert client.put(url, headers=owner["headers"], json={"visibility": "private"}).status_code == 200
     assert mine()[0]["library_name"] is None
+
+
+def test_resolve_report(client, admin):
+    owner, member = register(client), register(client)
+    created = client.post(
+        "/api/libraries", headers=owner["headers"], json={"name": "Shelf", "visibility": "public", "confirm_public": True}
+    ).json()
+
+    def report(reason):
+        assert client.post(f"/api/libraries/{created['id']}/report", headers=member["headers"], json={"reason": reason}).status_code == 201
+
+    def mine(state="open"):
+        body = client.get(f"/api/admin/reports?state={state}", headers=admin).json()
+        return [item for item in body["items"] if item["library_id"] == created["id"]]
+
+    report("Spam")
+    [item] = mine()
+    assert item["resolved_at"] is None
+    url = f"/api/admin/reports/{item['id']}/resolve"
+    first = client.post(url, headers=admin).json()
+    assert first["resolved_at"]
+    assert client.post(url, headers=admin).json() == first
+    assert mine() == []
+    assert [row["id"] for row in mine("resolved")] == [item["id"]]
+    log = client.get("/api/admin/audit", headers=admin).json()["items"]
+    assert [entry["target_email"] for entry in log if entry["action"] == "resolve_report"] == [owner["email"]]
+
+    report("Spam again")
+    assert mine()[0]["reason"] == "Spam again" and mine("resolved") == []
+    assert client.post(f"/api/admin/reports/{uuid.uuid4()}/resolve", headers=admin).status_code == 404

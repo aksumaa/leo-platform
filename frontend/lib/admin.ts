@@ -66,6 +66,7 @@ export interface AdminReportPage {
     id: string;
     reason: string;
     created_at: string;
+    resolved_at: string | null;
     library_id: string;
     library_name: string | null;
     library_reports: number;

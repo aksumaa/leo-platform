@@ -319,10 +319,15 @@ def report_library(
     reason = payload.reason.strip()
     if not reason:
         raise HTTPException(status_code=422, detail="Describe the problem")
+    report = db.query(LibraryReport).filter_by(library_id=library.id, user_id=user.id).with_for_update().one_or_none()
+    changes = {"reason": reason}
+    if report is not None and report.resolved_at is not None:
+        # Reporting again after a resolution reopens the report.
+        changes |= {"resolved_at": None, "created_at": datetime.now(UTC)}
     db.execute(
         insert(LibraryReport)
         .values(library_id=library.id, user_id=user.id, reason=reason)
-        .on_conflict_do_update(constraint="uq_library_reports_user", set_={"reason": reason})
+        .on_conflict_do_update(constraint="uq_library_reports_user", set_=changes)
     )
     db.commit()
     return {"reported": True}

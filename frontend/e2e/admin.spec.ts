@@ -81,6 +81,15 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await expect(page.getByRole("heading", { name: "Managed User" })).toBeVisible();
   await page.getByRole("button", { name: /Back to users/ }).click();
   await expect(report).toBeVisible();
+  await page.route("**/resolve", (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
+  await report.getByRole("button", { name: "Resolve" }).click();
+  await expect(report.getByRole("button", { name: "Resolve" })).toBeEnabled();
+  await report.getByRole("button", { name: "Resolve" }).click();
+  await expect(page.getByText("Report resolved.")).toBeVisible();
+  await expect(report).toHaveCount(0);
+  await page.getByRole("button", { name: "Resolved", exact: true }).click();
+  await expect(report).toContainText("Resolved a report");
+  await expect(report.getByRole("button", { name: "Resolve" })).toHaveCount(0);
   await usersTab.click();
 
   await page.getByLabel("Search by email or name").fill("nobody-matches-this");
@@ -175,6 +184,7 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
 
   await page.getByRole("tab", { name: "Admin log" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: `Unblocked user · ${email}` })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: `Resolved a report · ${email}` })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: `Adjusted coins · ${email}` })).toBeVisible();
 
   await page.getByRole("combobox").selectOption("ru");

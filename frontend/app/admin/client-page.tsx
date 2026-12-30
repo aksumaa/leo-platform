@@ -627,7 +627,25 @@ function Reports({ onExpired }: { onExpired: () => void }) {
   const a = t.admin;
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const { data, failed, reload } = useAdminData<AdminReportPage>(`/reports?page=${page}`, onExpired);
+  const [state, setState] = useState<"open" | "resolved">("open");
+  const [busy, setBusy] = useState<string | null>(null);
+  const { data, failed, reload } = useAdminData<AdminReportPage>(`/reports?page=${page}&state=${state}`, onExpired);
+
+  async function resolve(id: string) {
+    setBusy(id);
+    try {
+      await adminFetch(`/reports/${id}/resolve`, "POST");
+      toast(a.reportResolved);
+      if (page > 1 && data?.items.length === 1) setPage(page - 1);
+      else reload();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onExpired();
+      else toast(a.failed, { tone: "danger" });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (selected) {
     return (
       <UserDetail
@@ -656,7 +674,22 @@ function Reports({ onExpired }: { onExpired: () => void }) {
   );
   return (
     <Section title={a.tabReports}>
-      {data.items.length === 0 ? <p className="text-sm text-muted">{a.noReports}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {(["open", "resolved"] as const).map((value) => (
+          <Button
+            key={value}
+            variant={state === value ? "primary" : "secondary"}
+            aria-pressed={state === value}
+            onClick={() => {
+              setState(value);
+              setPage(1);
+            }}
+          >
+            {value === "open" ? a.reportsOpen : a.reportsResolved}
+          </Button>
+        ))}
+      </div>
+      {data.items.length === 0 ? <p className="text-sm text-muted">{state === "open" ? a.noReports : a.noResolved}</p> : null}
       <ul className="grid gap-3 text-sm">
         {data.items.map((item) => (
           <li key={item.id} className="grid min-w-0 gap-2 border-b border-line pb-3 last:border-0">
@@ -672,6 +705,17 @@ function Reports({ onExpired }: { onExpired: () => void }) {
               {person(a.reportBy, item.reporter)}
               <span className="self-end text-muted">{fill(a.reportCount, { count: item.library_reports })}</span>
             </div>
+            {item.resolved_at ? (
+              <p className="text-muted">
+                {a.a_resolve_report}: {formatDateTime(item.resolved_at, locale)}
+              </p>
+            ) : (
+              <div>
+                <Button variant="secondary" disabled={busy !== null} onClick={() => void resolve(item.id)}>
+                  {a.resolve}
+                </Button>
+              </div>
+            )}
           </li>
         ))}
       </ul>

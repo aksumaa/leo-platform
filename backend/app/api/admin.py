@@ -334,10 +334,19 @@ def errors(db: Session = Depends(get_db)) -> dict:
 
 
 @router.get("/reports", dependencies=[Depends(require_admin)])
-def list_reports(page: int = Query(1, ge=1, le=100000), db: Session = Depends(get_db)) -> dict:
+def list_reports(
+    page: int = Query(1, ge=1, le=100000),
+    state: Literal["open", "resolved"] = "open",
+    db: Session = Depends(get_db),
+) -> dict:
     owner, reporter = aliased(User), aliased(User)
+    scope = LibraryReport.resolved_at.is_(None) if state == "open" else LibraryReport.resolved_at.is_not(None)
+    newest = LibraryReport.created_at if state == "open" else LibraryReport.resolved_at
     per_library = (
-        select(LibraryReport.library_id, func.count().label("count")).group_by(LibraryReport.library_id).subquery()
+        select(LibraryReport.library_id, func.count().label("count"))
+        .where(scope)
+        .group_by(LibraryReport.library_id)
+        .subquery()
     )
     rows = db.execute(
         select(LibraryReport, Library, owner, reporter, per_library.c.count)
@@ -345,7 +354,8 @@ def list_reports(page: int = Query(1, ge=1, le=100000), db: Session = Depends(ge
         .join(per_library, per_library.c.library_id == Library.id)
         .join(owner, owner.id == Library.user_id)
         .join(reporter, reporter.id == LibraryReport.user_id)
-        .order_by(LibraryReport.created_at.desc(), LibraryReport.id)
+        .where(scope)
+        .order_by(newest.desc(), LibraryReport.id)
         .offset((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
     ).all()
@@ -359,6 +369,7 @@ def list_reports(page: int = Query(1, ge=1, le=100000), db: Session = Depends(ge
                 "id": report.id,
                 "reason": report.reason,
                 "created_at": report.created_at,
+                "resolved_at": report.resolved_at,
                 "library_id": library.id,
                 # A library that is no longer public keeps its name private.
                 "library_name": library.name if library.visibility == "public" else None,
@@ -368,7 +379,20 @@ def list_reports(page: int = Query(1, ge=1, le=100000), db: Session = Depends(ge
             }
             for report, library, library_owner, author, count in rows
         ],
-        "total": db.scalar(select(func.count()).select_from(LibraryReport)) or 0,
+        "total": db.scalar(select(func.count()).select_from(LibraryReport).where(scope)) or 0,
         "page": page,
         "page_size": PAGE_SIZE,
     }
+
+
+@router.post("/reports/{report_id}/resolve", dependencies=[Depends(require_admin)])
+def resolve_report(report_id: UUID, db: Session = Depends(get_db)) -> dict:
+    report = db.query(LibraryReport).filter(LibraryReport.id == report_id).with_for_update().one_or_none()
+    if report is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if report.resolved_at is None:
+        report.resolved_at = datetime.now(UTC)
+        owner_id = db.scalar(select(Library.user_id).where(Library.id == report.library_id))
+        admin_auth.audit(db, "resolve_report", owner_id)
+    db.commit()
+    return {"id": report.id, "resolved_at": report.resolved_at}
