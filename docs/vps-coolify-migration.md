@@ -66,13 +66,13 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `AI_PROVIDER` | No | `openai-compatible` (or `anthropic`, `groq`, `xai`) |
 | `AI_API_KEY` | Yes (for AI) | Provider API key |
 | `AI_BASE_URL` | No | `https://api.openai.com/v1` |
-| `AI_MODEL` | No | `gpt-6-luna` |
+| `AI_MODEL` | No | `gpt-6-luna` (replaces `gpt-4.1` and `gpt-4o-mini`, shut down 2027-01-14) |
 | `EMBEDDING_PROVIDER` | No | `auto` |
 | `EMBEDDING_MODEL` | No | `text-embedding-3-small` |
 | `TRANSCRIPTION_PROVIDER` | No | `openai-compatible` |
 | `TRANSCRIPTION_API_KEY` | No | Separate key if different from `AI_API_KEY` |
 | `TRANSCRIPTION_BASE_URL` | No | Optional override |
-| `TRANSCRIPTION_MODEL` | No | `gpt-transcribe` |
+| `TRANSCRIPTION_MODEL` | No | `gpt-transcribe` (replaces `whisper-1`, shut down 2027-02-26) |
 | `TRANSCRIPTION_TIMEOUT_SECONDS` | No | `90` |
 | `TRANSCRIPTION_MAX_BYTES` | No | `26214400` |
 | `TRANSCRIPTION_RATE_LIMIT` | No | `20` |

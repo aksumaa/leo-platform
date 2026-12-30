@@ -9,6 +9,8 @@ from app.core.providers import (
     DEFAULT_AI_MODEL,
     DEFAULT_EMBEDDING_MODEL,
     EMBEDDING_MODELS,
+    LEGACY_AI_MODEL,
+    LEGACY_TRANSCRIPTION_MODEL,
     DEFAULT_TRANSCRIPTION_MODEL,
     OPENAI_BASE_URL,
     clean_base_url,
@@ -162,7 +164,7 @@ class Settings(BaseSettings):
         if provider:
             if provider.name == "anthropic":
                 self.ai_provider = "anthropic"
-            if self.ai_model == DEFAULT_AI_MODEL:
+            if self.ai_model == DEFAULT_AI_MODEL or (provider.name != "openai" and self.ai_model == LEGACY_AI_MODEL):
                 self.ai_model = provider.chat_model
             if self.embedding_model == DEFAULT_EMBEDDING_MODEL and provider.name in EMBEDDING_MODELS:
                 self.embedding_model = EMBEDDING_MODELS[provider.name]
@@ -177,7 +179,8 @@ class Settings(BaseSettings):
             # The old example value pointed at OpenAI even when AI_BASE_URL named another provider.
             self.transcription_base_url = self.ai_base_url
         speech = provider_for_url(self.transcription_base_url or self.ai_base_url)
-        if speech and speech.transcription_model and self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL:
+        legacy_speech = speech and speech.name != "openai" and self.transcription_model == LEGACY_TRANSCRIPTION_MODEL
+        if speech and speech.transcription_model and (self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL or legacy_speech):
             self.transcription_model = speech.transcription_model
 
     @property

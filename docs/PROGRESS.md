@@ -1,54 +1,60 @@
 # LEO progress
 
-Updated: 2026-12-30. Branch `cursor/openai-model-migration-a7a8`. Do not merge until the user OKs.
+Updated 2026-12-30. Branch `cursor/openai-model-migration-a7a8`.
 
 ## Phases
+- [x] 0 Audit (reused earlier audits, filled gaps)
+- [ ] 1 Urgent model migration (in progress)
+- [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
+- [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
+- [ ] 4 Landing, pricing "Coming soon", draft privacy and terms, logo
+- [ ] 5 Admin panel with 2FA
+- [ ] 6 Security, limits, monitoring, backup and tested restore
+- [ ] 7 docs/ROADMAP.md and docs/OPERATIONS.md; 8 Uzbek explainer video, then GO / NO-GO
 
-| Phase | Status |
-| --- | --- |
-| 0 Audit | Done from existing audits plus live model-name gap |
-| 1 Urgent model migration | In progress |
-| 2–8 | Not started. Wait for OK after this PR |
+## Phase 1 checklist
+- [x] Verified OpenAI deprecations, migration quickstart, transcription guide
+- [x] Defaults `gpt-6-luna` (`reasoning_effort=none`), `gpt-transcribe` (`languages[]`); keep `text-embedding-3-small`
+- [ ] Live Uzbek chat, embedding, Uzbek transcription
+- [ ] Full test suite
+- [ ] Open PR
 
-## Checklist
+## Audit (main 9e91247)
+| Item | Status | Evidence |
+| --- | --- | --- |
+| AI models | partial | Live `GET /api/assistant/models`: `gpt-4.1`, `whisper-1`, `text-embedding-3-small` |
+| AI, voice, upload | done | Live checks passed 2026-12-30 |
+| Notes, libraries | partial | Works; app loads latest 100 notes only |
+| Google, Telegram, Mini App | partial | Local tests pass; no real login tested; Mini App loads notes once |
+| Bot library choice | missing | `backend/app/api/telegram.py` saves to Inbox only |
+| Phone layout | partial | 360px checks pass; no full live pass |
+| Password change, delete account | missing | No routes in `backend/app/api/auth.py` |
+| Password reset | broken | Both reset routes always return 503 |
+| Landing | partial | FAQ and pricing exist; no privacy or terms pages |
+| Admin, 2FA, plans | missing | No admin or billing code |
+| Limits | partial | Daily AI limits; none on login or studio AI |
+| Monitoring, backup | partial | No error monitoring; `ops/backup/` is for VPS only, no tested restore |
 
-- [x] Reuse `existing-features.md`, `status-audit.md`, `live-feature-check.md`
-- [x] Fill live `GET /api/assistant/models` gap with Test A
-- [x] Verify OpenAI deprecations and transcription guide
-- [x] Change code defaults and `languages` request field
-- [x] Update tests and remaining docs
-- [x] Related tests: `tests/test_providers.py` and `tests/test_voice.py` 49 passed
-- [ ] Full suite once before the PR
-- [ ] Live Uzbek chat and transcription on current production models
-- [ ] Open one PR and stop
+## Rules
+- One phase at a time: branch, tests, PR, report, wait for OK. Never merge unasked.
+- No secrets in output or git. New Alembic migrations only. UI in UZ, RU, EN.
+- Tests use a local DB. Live checks only `leo-test-a@example.com`, `leo-test-b@example.com`; minimal AI calls.
+- Update this file, commit and push after each step.
 
-## Key rules
-
-- Local DB for automated tests. Live checks: `leo-test-a@example.com`, `leo-test-b@example.com` only.
-- Never print secrets. Do not change Vercel env from this agent. Do not start Phase 2.
-
-## Key paths
-
-- Defaults: `backend/app/core/providers.py`, `backend/app/core/config.py`, `backend/.env.example`, `docker-compose.prod.yml`
-- Transcription: `backend/app/services/transcription.py` (`gpt-transcribe` sends `languages[]`, not `language`)
-- Live models: `GET /api/assistant/models`
-
-## Audit snapshot (Phase 0)
-
-Reused store audits. Gap filled 2026-12-30 with Test A: production OpenAI `gpt-4.1`, embedding `text-embedding-3-small`, transcription `whisper-1`. Other Phase 0 rows stay in the store audits.
+## Key files
+- `backend/app/core/providers.py`, `backend/app/core/config.py`, `backend/.env.example`, `docker-compose.prod.yml`
+- `backend/app/services/ai.py`, `backend/app/services/transcription.py`, `frontend/e2e/speech-stub.mjs`
+- `backend/app/api/auth.py`, `backend/app/api/telegram.py`, `frontend/locales/`
 
 ## Corrections to the plan
-
-- Business plan file is in the store uploads, not repo `docs/LEO_final_biznes_reja.docx`.
-- Plan prompt said start Phase 0 now; existing audits already cover it.
-- Official replacements: `gpt-6-luna` (chat, shutdown 2027-01-14), `gpt-transcribe` (files, shutdown 2027-02-26). Keep `text-embedding-3-small`.
-- Changing only `TRANSCRIPTION_MODEL` is not enough: `gpt-transcribe` needs `languages`.
-- Production still uses env `gpt-4.1` and `whisper-1`. Code defaults do not change production until Vercel env is updated and redeployed.
+- `docs/LEO_final_biznes_reja.docx` is absent from the repo; it is only in the project uploads.
+- `gpt-4o-mini`, the old code default, also shuts down 2027-01-14.
+- `whisper-1` to `gpt-transcribe` needs a code change (`languages`), so deploy before switching env.
+- Env values override defaults: production needs `AI_MODEL` and `TRANSCRIPTION_MODEL` changed.
+- Two test accounts are already approved. A simple quiz exists in `/learning`; backups exist for VPS.
 
 ## Next
-
-Run the full suite once, then live Uzbek chat and transcription.
+Run live Uzbek checks, then the full suite.
 
 ## Blocked
-
 None.

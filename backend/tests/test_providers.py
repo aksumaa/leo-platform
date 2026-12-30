@@ -12,7 +12,7 @@ def make(**values) -> Settings:
     return Settings(_env_file=None, jwt_secret="test-secret-value", **values)
 
 
-def test_openai_defaults_are_unchanged():
+def test_openai_defaults():
     settings = make(ai_api_key="sk-proj-example")
     assert settings.ai_base_url == "https://api.openai.com/v1"
     assert settings.ai_model == "gpt-6-luna"
@@ -27,6 +27,14 @@ def test_groq_key_selects_groq_defaults():
     assert settings.ai_model == "openai/gpt-oss-120b"
     assert settings.transcription_url == "https://api.groq.com/openai/v1"
     assert settings.transcription_model == "whisper-large-v3-turbo"
+
+
+def test_legacy_defaults_still_map_for_other_providers():
+    settings = make(ai_api_key="gsk_example", ai_model="gpt-4o-mini", transcription_model="whisper-1")
+    assert settings.ai_model == "openai/gpt-oss-120b"
+    assert settings.transcription_model == "whisper-large-v3-turbo"
+    openai = make(ai_api_key="sk-proj-example", ai_model="gpt-4.1", transcription_model="whisper-1")
+    assert (openai.ai_model, openai.transcription_model) == ("gpt-4.1", "whisper-1")
 
 
 def test_explicit_settings_win():
@@ -81,6 +89,40 @@ def test_ai_falls_back_when_model_is_missing(configured, monkeypatch):
     monkeypatch.setattr(ai.httpx, "get", lambda *a, **k: httpx.Response(200, json=models))
     assert ai.complete([{"role": "user", "content": "hi"}]) == "ok"
     assert used == ["retired-model", "openai/gpt-oss-120b"]
+
+
+def test_luna_chat_request_is_compatible(configured, monkeypatch):
+    bodies = []
+
+    def post(url, json, **kwargs):
+        bodies.append(json)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Salom"}}]})
+
+    monkeypatch.setattr(ai.httpx, "post", post)
+    monkeypatch.setattr(configured, "ai_base_url", "https://api.openai.com/v1")
+    monkeypatch.setattr(configured, "ai_model", "gpt-6-luna")
+    assert ai.complete([{"role": "user", "content": "Salom"}]) == "Salom"
+    assert bodies[0]["reasoning_effort"] == "none" and bodies[0]["temperature"] == 0.2
+
+    monkeypatch.setattr(configured, "ai_base_url", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(configured, "ai_model", "openai/gpt-6-luna")
+    ai.complete([{"role": "user", "content": "Salom"}])
+    assert "temperature" not in bodies[1] and "reasoning_effort" not in bodies[1]
+
+
+def test_vercel_gpt_transcribe_sends_languages(configured, monkeypatch):
+    monkeypatch.setattr(configured, "transcription_api_key", "vck_example")
+    monkeypatch.setattr(configured, "transcription_base_url", "https://ai-gateway.vercel.sh/v1")
+    monkeypatch.setattr(configured, "transcription_model", "openai/gpt-transcribe")
+    seen = {}
+
+    def post(url, json, **kwargs):
+        seen.update(json)
+        return httpx.Response(200, json={"text": "Salom"})
+
+    monkeypatch.setattr(transcription.httpx, "post", post)
+    transcription.transcribe(transcription.AudioUpload("a.wav", "audio/wav", b"RIFF"), "uz")
+    assert seen["providerOptions"] == {"openai": {"languages": ["uz"]}}
 
 
 def test_gemini_transcription(configured, monkeypatch):

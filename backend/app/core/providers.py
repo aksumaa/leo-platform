@@ -9,6 +9,9 @@ GEMINI_NATIVE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_AI_MODEL = "gpt-6-luna"
 DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+# Earlier OpenAI defaults. Env files copied from the old example still carry them.
+LEGACY_AI_MODEL = "gpt-4o-mini"
+LEGACY_TRANSCRIPTION_MODEL = "whisper-1"
 EMBEDDING_MODELS = {
     "openai": DEFAULT_EMBEDDING_MODEL,
     "openrouter": "openai/text-embedding-3-small",
