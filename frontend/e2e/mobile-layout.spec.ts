@@ -233,3 +233,44 @@ test("Uzbek dates and relative time are readable", async ({ page, request }) => 
   await expect(page.locator("header")).toContainText(/\d+-[a-z]+, (yakshanba|dushanba|seshanba|chorshanba|payshanba|juma|shanba)/);
   await expect(page.locator("main")).not.toContainText(/M\d{2}|yesterday/);
 });
+
+test("bottom tabs and shelves work on a phone", async ({ page, request }) => {
+  const headers = await account(request, page);
+  const libraries = (await (await request.get(`${apiURL}/api/libraries`, { headers })).json()) as Array<{ id: string; name: string }>;
+  const work = libraries.find((item) => item.name === "Work")!;
+  await page.goto("/dashboard");
+  const tabs = page.getByTestId("mobile-tabs");
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Shelves" }).getByRole("link", { name: /Work/ })).toBeVisible();
+
+  await tabs.getByRole("button", { name: "Quick Capture" }).click();
+  const sheet = page.getByRole("dialog", { name: "Quick Capture" });
+  await expect(sheet.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: "Work" }).click();
+  await sheet.locator("textarea").fill("Shelved from phone");
+  await sheet.getByRole("button", { name: "Save thought" }).click();
+  await expect(sheet).toHaveCount(0);
+  const notes = await (await request.get(`${apiURL}/api/thoughts`, { headers })).json();
+  expect(notes.items[0].library_id).toBe(work.id);
+
+  await tabs.getByRole("link", { name: "Thoughts" }).click();
+  await expect(page).toHaveURL(/\/thoughts$/);
+  const main = page.locator("main");
+  await main.getByRole("button", { name: "Inbox" }).click();
+  await expect(main.getByText("Shelved from phone").filter({ visible: true })).toHaveCount(0);
+  await main.getByRole("button", { name: "Work" }).click();
+  await expect(main.getByText("Shelved from phone").filter({ visible: true }).first()).toBeVisible();
+
+  await tabs.getByRole("link", { name: "Shelves" }).click();
+  await main.getByRole("link", { name: /Work/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/libraries/${work.id}$`));
+  await expectFits(page, "library");
+
+  await page.goto("/thoughts/new");
+  await expect(main.getByLabel("Title")).toBeVisible();
+  await expect(tabs).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/dashboard");
+  await expect(main).toBeVisible();
+  await expect(tabs).toBeHidden();
+});
