@@ -35,6 +35,7 @@ from app.schemas import (
     UserOut,
     UserUpdate,
 )
+from app.services import login_limit
 from app.services.google_oauth import GoogleOAuthError, build_authorization_url, exchange_code, verify_id_token
 from app.services.telegram import verify_init_data
 
@@ -114,10 +115,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    # Counted before the lookup, so unknown addresses are limited the same way.
+    login_limit.check(db, request, payload.email)
     user = db.query(User).filter(User.email == payload.email.lower()).one_or_none()
     if user is None or not user.password_hash or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    login_limit.succeeded(db, request, payload.email)
     _ensure_dashboard(db, user)
     db.commit()
     return _issue_tokens(db, user, remember=payload.remember)
@@ -503,8 +507,11 @@ def google_link(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google link session expired")
 
     user = db.get(User, user_id)
+    if user is not None:
+        login_limit.check(db, request, user.email or str(user.id))
     if user is None or not user.password_hash or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
+    login_limit.succeeded(db, request, user.email or str(user.id))
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
 

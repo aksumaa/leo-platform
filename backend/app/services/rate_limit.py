@@ -49,6 +49,17 @@ def clear(db: Session, key: str) -> None:
     db.query(RateLimitEvent).filter(RateLimitEvent.key_hash == _hash(key)).delete(synchronize_session=False)
 
 
+def refund(db: Session, key: str) -> None:
+    """Take back the newest attempt for this key. The caller commits."""
+    db.execute(
+        text(
+            "DELETE FROM rate_limit_events WHERE id = (SELECT id FROM rate_limit_events "
+            "WHERE key_hash = :key ORDER BY created_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)"
+        ),
+        {"key": _hash(key)},
+    )
+
+
 def client_ip(request: Request) -> str:
     value = request.client.host if request.client else "unknown"
     if os.getenv("VERCEL"):

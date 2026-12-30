@@ -203,7 +203,7 @@ interface AppContextValue {
   continueWithTelegram: () => Promise<ApiUser>;
   addCredentials: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string, retrying?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
-  login: (email: string, password: string, remember?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
+  login: (email: string, password: string, remember?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "invalid" | "blocked" | "limited" | AuthFailure>;
   acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
   hasMoreNotes: boolean;
@@ -853,6 +853,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return "invalid";
         if (err instanceof ApiError && err.status === 403) return "blocked";
+        if (err instanceof ApiError && err.status === 429) return "limited";
         const failure = authFailure(err);
         if (failure) return failure;
         setError(err instanceof Error ? err.message : "Could not sign in");

@@ -32,7 +32,7 @@ from app.models import (
     User,
     UserAuthAccount,
 )
-from app.services import coins, mailer, rate_limit, storage, telegram
+from app.services import coins, login_limit, mailer, rate_limit, storage, telegram
 from app.services.permissions import SHARED_VISIBILITIES
 
 logger = logging.getLogger("leo.account")
@@ -152,6 +152,7 @@ def set_password(db: Session, user: User, password: str) -> None:
     user.sessions_revoked_at = now
     db.query(ReauthProof).filter(ReauthProof.user_id == user.id).delete(synchronize_session=False)
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
+    login_limit.clear(db, user.email)
 
 
 def reset_password(db: Session, raw: str, password: str) -> None:
@@ -369,6 +370,7 @@ def delete_account(db: Session, user: User) -> None:
         rate_limit.clear(db, key)
     if user.email:
         rate_limit.clear(db, f"forgot-email:{user.email.lower()}")
+        login_limit.clear(db, user.email)
     _forget_references(db, user_id)
     keys = [key for (key,) in db.query(Document.storage_key).filter(Document.user_id == user_id)]
 
