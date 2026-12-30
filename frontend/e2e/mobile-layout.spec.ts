@@ -85,6 +85,7 @@ for (const language of ["en", "ru", "uz"]) {
       "/search",
       "/settings",
       "/explore",
+      "/coins",
     ];
     for (const path of paths) {
       await page.goto(path);
@@ -159,6 +160,7 @@ test("quick capture opens as a full-height sheet", async ({ page, request }) => 
 
 test("Telegram Mini App is readied and uses the back button", async ({ page, request }) => {
   await account(request, page);
+  await page.route("https://telegram.org/js/telegram-web-app.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.addInitScript(() => {
     const calls: string[] = [];
     let back: (() => void) | null = null;
@@ -199,4 +201,35 @@ test("Telegram Mini App is readied and uses the back button", async ({ page, req
   await expect.poll(calls).toContain("show");
   await page.evaluate(() => (window as unknown as { __tgBack: () => void }).__tgBack());
   await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test("a new note does not default to a shared library", async ({ page, request }) => {
+  const headers = await account(request, page);
+  const libraries = (await (await request.get(`${apiURL}/api/libraries`, { headers })).json()) as Array<{ id: string; kind: string }>;
+  const work = libraries.find((item) => item.kind !== "inbox")!;
+  const inbox = libraries.find((item) => item.kind === "inbox")!;
+  const shared = await request.put(`${apiURL}/api/libraries/${work.id}`, { headers, data: { visibility: "selected" } });
+  expect(shared.ok()).toBe(true);
+  await request.get(`${apiURL}/api/libraries/${work.id}`, { headers });
+
+  await page.goto("/thoughts/new");
+  const select = page.locator("main select").first();
+  await expect(select).toHaveValue(inbox.id);
+  await select.selectOption(work.id);
+  await expect(select).toHaveValue(work.id);
+
+  await page.goto(`/thoughts/new?library=${work.id}`);
+  await expect(select).toHaveValue(work.id);
+});
+
+test("Uzbek dates and relative time are readable", async ({ page, request }) => {
+  const headers = await account(request, page, "uz");
+  const libraries = await (await request.get(`${apiURL}/api/libraries`, { headers })).json();
+  await request.post(`${apiURL}/api/thoughts`, { headers, data: { title: "Sana", content: "Matn", library_id: libraries[0].id } });
+  await page.clock.setFixedTime(new Date(Date.now() + 5 * 60_000));
+  await page.goto("/thoughts");
+  await expect(page.locator("main")).toContainText(/[56] daqiqa oldin/);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator("header")).toContainText(/\d+-[a-z]+, (yakshanba|dushanba|seshanba|chorshanba|payshanba|juma|shanba)/);
+  await expect(page.locator("main")).not.toContainText(/M\d{2}|yesterday/);
 });

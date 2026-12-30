@@ -29,7 +29,7 @@ import { ApiError } from "@/lib/client";
 import { signed, type AdminCoins, type AdminCoinsOverview, type AdminReferral } from "@/lib/coins";
 import { createId } from "@/lib/ids";
 import { coinsLabel, coinsText } from "@/locales/coins";
-import { formatDate, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { fill } from "@/lib/voice";
 import type { AdminDictionary } from "@/locales/admin";
 
@@ -632,7 +632,7 @@ function Audit({ onExpired }: { onExpired: () => void }) {
               </span>
               {entry.target_email ? <span className="text-muted"> · {entry.target_email}</span> : null}
             </span>
-            <span className="text-muted" title={new Date(entry.created_at).toLocaleString(locale)}>
+            <span className="text-muted" title={formatDateTime(entry.created_at, locale)}>
               {formatDate(entry.created_at, locale)}, {formatRelative(entry.created_at, locale)}
             </span>
           </li>

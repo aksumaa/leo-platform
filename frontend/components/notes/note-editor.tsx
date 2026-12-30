@@ -12,19 +12,20 @@ import { Notice } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
 import { inlineError } from "@/lib/client";
 import { formatDate } from "@/lib/format";
+import { isPrivateLibrary } from "@/lib/sharing";
 import type { Note, NoteType } from "@/lib/types";
 import { fill, languageLabel } from "@/lib/voice";
 
 const TYPES: NoteType[] = ["note", "idea", "thought", "memory", "link", "document", "voice", "image"];
 
 export function NoteEditor({ note, initialType, initialLibraryId }: { note?: Note; initialType?: NoteType; initialLibraryId?: string }) {
-  const { t, locale, libraries, documents, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
+  const { t, locale, user, libraries, documents, createNote, updateNote, deleteNote, fileUrl, fileUploadsEnabled } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(note?.title ?? "");
   const [content, setContent] = useState(note?.content ?? "");
   const [libraryId, setLibraryId] = useState(
-    note?.libraryId ?? libraries.find((item) => item.id === initialLibraryId)?.id ?? libraries[0]?.id ?? "",
+    note?.libraryId ?? libraries.find((item) => item.id === initialLibraryId)?.id ?? libraries.find((item) => isPrivateLibrary(item, user?.id))?.id ?? "",
   );
   const [type, setType] = useState<NoteType>(note?.type ?? initialType ?? "note");
   const [tags, setTags] = useState(note?.tags.join(", ") ?? "");

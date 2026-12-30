@@ -34,7 +34,7 @@ import { inlineError } from "@/lib/client";
 import { clearReturnPath, forgetMiniAppPath, rememberReturnPath } from "@/lib/sharing";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
-import { greetingForHour } from "@/lib/format";
+import { formatLongDate, greetingForHour } from "@/lib/format";
 import type { Locale } from "@/lib/types";
 import { coinsText } from "@/locales/coins";
 
@@ -339,11 +339,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{greetingForHour(new Date().getHours(), locale)}, {user.name.split(" ")[0]}</p>
                 <p className="truncate text-xs text-muted">
-                  {new Intl.DateTimeFormat(locale === "ru" ? "ru-RU" : locale === "uz" ? "uz-UZ" : "en-US", {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                  }).format(new Date())}
+                  {formatLongDate(new Date(), locale)}
                 </p>
               </div>
               <div className="relative hidden min-w-0 flex-[1.4] md:block">

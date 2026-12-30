@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/format";
 import { UsageHint } from "@/components/coins/usage";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,7 +13,7 @@ import { apiBlob, apiFetch, inlineError } from "@/lib/client";
 export default function BookDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { t, books, notes, documents, createChapter, saveChapter, deleteChapter, reorderChapters, attachThought, attachDocument, deleteBook, updateBook, rememberView } = useApp();
+  const { t, locale, books, notes, documents, createChapter, saveChapter, deleteChapter, reorderChapters, attachThought, attachDocument, deleteBook, updateBook, rememberView } = useApp();
   const book = books.find((item) => item.id === params.id);
   const [chapterTitle, setChapterTitle] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -287,7 +288,7 @@ export default function BookDetailPage() {
         ) : null}
         {versions.map((version) => (
           <div key={version.id} className="flex items-center justify-between gap-3 text-sm">
-            <span>{version.title} · {new Date(version.created_at).toLocaleString()}</span>
+            <span>{version.title} · {formatDateTime(version.created_at, locale)}</span>
             <Button
               variant="ghost"
               onClick={() => {

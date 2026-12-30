@@ -977,7 +977,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           title: input.title,
           content: input.content,
           content_type: input.type ?? "note",
-          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox")?.id,
+          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox" && item.ownerId === user?.id)?.id,
           collection_id: input.collectionId,
           document_id: documentId,
           url: input.url,
