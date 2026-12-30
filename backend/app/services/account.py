@@ -2,24 +2,28 @@
 
 import hashlib
 import hmac
+import json
 import logging
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password, hash_token
 from app.models import (
+    CoinEntry,
     ContentSave,
     Document,
     KnowledgeLink,
     Library,
     LibraryMember,
     PasswordResetToken,
+    PendingReferral,
     ReauthProof,
     RefreshToken,
     TelegramChat,
@@ -28,7 +32,7 @@ from app.models import (
     User,
     UserAuthAccount,
 )
-from app.services import mailer, rate_limit, storage, telegram
+from app.services import coins, mailer, rate_limit, storage, telegram
 from app.services.permissions import SHARED_VISIBILITIES
 
 logger = logging.getLogger("leo.account")
@@ -314,9 +318,58 @@ def shared_impact(db: Session, user: User) -> dict:
     }
 
 
+def _forget_references(db: Session, user_id: UUID) -> None:
+    """Remove identifiers of this account that other people's rows would otherwise keep."""
+    # The inviter keeps the reward; only the invitee's id leaves the ledger key.
+    db.execute(
+        update(CoinEntry)
+        .where(CoinEntry.idempotency_key == f"referral:{user_id}")
+        .values(idempotency_key=f"referral:deleted:{secrets.token_hex(16)}")
+        .execution_options(synchronize_session=False)
+    )
+    gone = {
+        str(item)
+        for model in (Thought, Document, Library)
+        for item in db.scalars(select(model.id).where(model.user_id == user_id))
+    }
+    if not gone:
+        return
+    pattern = re.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+    def kept(entry) -> bool:
+        if not isinstance(entry, dict):
+            return True
+        return gone.isdisjoint(pattern.findall(f"{entry.get('id', '')} {entry.get('href', '')}".lower()))
+
+    scans = (
+        (
+            "SELECT user_id, recent_views FROM dashboard_preferences "
+            "WHERE user_id <> :u AND recent_views <> '[]'::jsonb",
+            "UPDATE dashboard_preferences SET recent_views = CAST(:v AS jsonb) WHERE user_id = :k",
+        ),
+        (
+            "SELECT m.id, m.sources FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id "
+            "WHERE c.user_id <> :u AND m.sources <> '[]'::jsonb",
+            "UPDATE ai_messages SET sources = CAST(:v AS jsonb) WHERE id = :k",
+        ),
+    )
+    for find, store in scans:
+        for key, entries in db.execute(text(find), {"u": user_id}).all():
+            if isinstance(entries, list) and not all(kept(entry) for entry in entries):
+                remaining = [entry for entry in entries if kept(entry)]
+                db.execute(text(store), {"v": json.dumps(remaining), "k": key})
+
+
 def delete_account(db: Session, user: User) -> None:
     """Delete the user, their rows and their files. Content other people added stays with its authors."""
     user_id, telegram_id = user.id, user.telegram_id
+    # Only these keyed hashes outlive the account, so its rewards are not granted twice.
+    coins.claim_identities(db, user)
+    for key in (f"reauth:{user_id}", f"reauth-day:{user_id}", f"code:{user_id}"):
+        rate_limit.clear(db, key)
+    if user.email:
+        rate_limit.clear(db, f"forgot-email:{user.email.lower()}")
+    _forget_references(db, user_id)
     keys = [key for (key,) in db.query(Document.storage_key).filter(Document.user_id == user_id)]
 
     own_libraries = select(Library.id).where(Library.user_id == user_id)
@@ -341,6 +394,7 @@ def delete_account(db: Session, user: User) -> None:
         )
     if telegram_id is not None:
         db.execute(delete(TelegramChat).where(TelegramChat.telegram_id == telegram_id))
+        db.execute(delete(PendingReferral).where(PendingReferral.telegram_id == telegram_id))
     # Every table that references users cascades or clears the reference in the database.
     db.expunge_all()
     db.execute(delete(User).where(User.id == user_id))

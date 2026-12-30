@@ -308,10 +308,9 @@ def test_telegram_code_for_accounts_without_email(client, db, monkeypatch):
     monkeypatch.setattr(telegram, "call", lambda method, payload=None, **kw: sent.append(payload) or True)
     _, user_id, _ = _register(client)
     user = db.get(User, user_id)
-    user.password_hash, user.telegram_id = None, 555000111
+    user.email, user.password_hash, user.telegram_id = None, None, 555000111
     db.commit()
-    # users.email is required in this schema, so stand in for an account without one.
-    monkeypatch.setattr(account, "reauth_methods", lambda *_: ["telegram"])
+    assert account.reauth_methods(db, user) == ["telegram"]
     account.send_code(db, user, "telegram", "ru")
     assert sent[0]["chat_id"] == 555000111
     code = re.search(r"\d{6}", sent[0]["text"]).group(0)

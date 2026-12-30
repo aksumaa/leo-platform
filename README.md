@@ -81,7 +81,8 @@ Set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD` a
 - Reset links are single use, stored hashed in `password_reset_tokens`, and expire after 30 minutes. A reset ends every session.
 - Limits: 3 reset requests per email and 10 per IP each hour, and 300 reset emails per day. Attempts are counted in the `rate_limit_events` table under keyed hashes.
 - Settings lets users change their password, which signs out other devices. Accounts without a password confirm with Google or a one-time code first.
-- Deleting an account needs the same confirmation, warns about shared libraries, and removes stored files.
+- Deleting an account needs the same confirmation, warns about shared libraries, and removes stored files. Telegram-only accounts confirm with a code from the bot.
+- Deletion also clears the account's rate-limit entries, Telegram chat state, pending bot invites, its id in an inviter's ledger key, and references to its content in other users' recent views and AI sources. Only the keyed hashes in `reward_claims` remain.
 
 ## Telegram bot
 

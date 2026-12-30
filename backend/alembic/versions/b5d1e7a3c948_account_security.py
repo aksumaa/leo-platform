@@ -1,7 +1,7 @@
 """account security: rate limits, re-authentication proofs, session revocation
 
 Revision ID: b5d1e7a3c948
-Revises: a8d3e5f10c27
+Revises: c4e9a1b7d260
 Create Date: 2026-12-30 19:20:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b5d1e7a3c948"
-down_revision: Union[str, Sequence[str], None] = "a8d3e5f10c27"
+down_revision: Union[str, Sequence[str], None] = "c4e9a1b7d260"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
