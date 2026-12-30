@@ -24,8 +24,21 @@ class LoginRequest(BaseModel):
     remember: bool = True
 
 
+class CredentialsRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class TelegramMiniAppAuthRequest(BaseModel):
+    init_data: str = Field(min_length=1, max_length=8192)
+
+
+class GoogleLinkRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
 
 
 class TokenResponse(BaseModel):
@@ -37,7 +50,8 @@ class TokenResponse(BaseModel):
 
 class UserOut(ORMModel):
     id: UUID
-    email: EmailStr
+    email: EmailStr | None = None
+    has_password: bool = True
     full_name: str
     display_name: str
     avatar: str | None
@@ -57,6 +71,7 @@ class UserOut(ORMModel):
         return cls(
             id=user.id,
             email=user.email,
+            has_password=bool(user.password_hash),
             full_name=user.full_name,
             display_name=user.full_name,
             avatar=user.avatar,
@@ -89,6 +104,7 @@ class UserUpdate(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
+    language: Literal["en", "ru", "uz"] | None = None
 
 
 class ResetPasswordRequest(BaseModel):

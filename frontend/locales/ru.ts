@@ -1,3 +1,5 @@
+import { adminRu } from "./admin";
+import { miniAppRu } from "./mini-app";
 import { purposeRu } from "./purpose";
 import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
@@ -227,7 +229,16 @@ export const ru: Dictionary = {
     signup: "Создать аккаунт",
     reset: "Запросить сброс",
     google: "Продолжить с Google",
-    googleUnavailable: "Вход через Google подготовлен на backend и ждёт OAuth-ключи.",
+    googleUnavailable: "Вход через Google не настроен на этом сервере.",
+    googleCancelled: "Вход через Google отменён.",
+    googleFailed: "Не удалось войти через Google. Попробуйте снова.",
+    googleStateInvalid: "Сессия входа через Google истекла или не прошла проверку. Попробуйте снова.",
+    googleLinkTitle: "Подтвердите пароль LEO",
+    googleLinkBody: "Аккаунт с этим email уже существует. Введите пароль LEO, чтобы привязать вход через Google.",
+    googleLinkSubmit: "Подтвердить и привязать Google",
+    googleLinkExpired: "Сессия привязки Google истекла. Начните вход через Google заново.",
+    googleInvalidPassword: "Неверный пароль LEO.",
+    googleSigningIn: "Завершаем вход через Google…",
     notAvailableYet: "Пока недоступно",
     forgot: "Забыли пароль?",
     forgotBody: "Если аккаунт существует, можно задать новый пароль. Письмо отправляется, когда настроен SMTP.",
@@ -530,6 +541,7 @@ export const ru: Dictionary = {
       emptyResult: "В этом аудио не найдена речь. Попробуйте снова или запишите заново.",
       notConfigured: "Распознавание речи на этом сервере пока недоступно.",
       saveFailed: "Не удалось сохранить заметку. Ваш текст остался здесь.",
+      storageLimit: "Хранилище заполнено. Освободите место или сохраните только текст.",
       storageFailed: "Не удалось сохранить исходное аудио. Попробуйте снова или сохраните только текст.",
       sessionExpired: "Сессия истекла. Войдите снова в новой вкладке, затем повторите действие здесь.",
       emptyNote: "Добавьте текст перед сохранением.",
@@ -551,6 +563,8 @@ export const ru: Dictionary = {
     failed: "Не удалось подключить Telegram. Попробуйте снова.",
   },
   purpose: purposeRu,
+  admin: adminRu,
+  miniApp: miniAppRu,
   sharing: sharingRu,
   types: {
     note: "Заметки",

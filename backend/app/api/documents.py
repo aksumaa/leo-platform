@@ -14,6 +14,7 @@ from app.schemas import DocumentOut
 from app.services.extraction import extract_text
 from app.services.permissions import DELETE, access_scope, allowed
 from app.services.storage import delete_bytes, read_bytes, require_file_uploads, store_bytes, validate_upload
+from app.services.usage import require_storage
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -31,6 +32,7 @@ async def upload_document(
     data = await file.read()
     content_type = validate_upload(file, len(data))
     library_id, collection_id = ensure_library_links(db, user, library_id, collection_id)
+    require_storage(db, user.id, len(data))
     storage_key = store_bytes(user.id, file.filename or "upload", data, content_type)
     extracted = extract_text(content_type, data)
     document = Document(

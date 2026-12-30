@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
-import { apiFetch, inlineError } from "@/lib/client";
+import { apiFetch } from "@/lib/client";
+import { isTelegramMiniApp, miniAppErrorState, openTelegramDeepLink, telegramErrorMessage, webAppRequest } from "@/lib/telegram";
 
 interface TelegramStatus {
   configured: boolean;
@@ -19,11 +20,14 @@ interface TelegramLink {
 const POLL_MS = 3000;
 
 export function TelegramConnection() {
-  const { t } = useApp();
+  const { t, user } = useApp();
+  const hasEmail = Boolean(user?.email);
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [link, setLink] = useState<TelegramLink | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsCredentials, setNeedsCredentials] = useState(false);
+  const shownError = needsCredentials && hasEmail ? null : error;
 
   useEffect(() => {
     let active = true;
@@ -32,7 +36,7 @@ export function TelegramConnection() {
         if (active) setStatus(value);
       })
       .catch((err: unknown) => {
-        if (active) setError(inlineError(err, t.telegram.failed) ?? t.telegram.failed);
+        if (active) setError(telegramErrorMessage(err, t, t.telegram.failed));
       });
     return () => {
       active = false;
@@ -67,16 +71,35 @@ export function TelegramConnection() {
   async function connect() {
     setBusy(true);
     setError(null);
-    // Open the tab during the click so the browser does not block it.
-    const tab = window.open("", "_blank");
+    setNeedsCredentials(false);
+    const inMiniApp = isTelegramMiniApp();
+    // Open the tab during the click in regular browsers so popups are not blocked;
+    // inside Telegram Mini App WebView, window.open fails so use openTelegramLink instead.
+    const tab = inMiniApp ? null : window.open("", "_blank");
     if (tab) tab.opener = null;
     try {
+      if (inMiniApp) {
+        try {
+          setStatus(await webAppRequest<TelegramStatus>("link"));
+          setLink(null);
+          return;
+        } catch (err) {
+          // Older backends only support linking through the bot.
+          if (miniAppErrorState(err) !== "unavailable") throw err;
+        }
+      }
       const created = await apiFetch<TelegramLink>("/api/telegram/link", { method: "POST", timeoutHandling: "local" });
       setLink(created);
-      if (tab) tab.location.href = created.url;
+      if (inMiniApp) {
+        if (!openTelegramDeepLink(created.url)) {
+          window.location.href = created.url;
+        }
+      } else if (tab) {
+        tab.location.href = created.url;
+      }
     } catch (err) {
       tab?.close();
-      setError(inlineError(err, t.telegram.failed) ?? t.telegram.failed);
+      setError(telegramErrorMessage(err, t, t.telegram.failed));
     } finally {
       setBusy(false);
     }
@@ -89,7 +112,9 @@ export function TelegramConnection() {
       await apiFetch<void>("/api/telegram/link", { method: "DELETE", timeoutHandling: "local" });
       setStatus((value) => (value ? { ...value, connected: false } : value));
     } catch (err) {
-      setError(inlineError(err, t.app.saveFailed) ?? t.app.saveFailed);
+      const message = telegramErrorMessage(err, t, t.app.saveFailed);
+      setNeedsCredentials(message === t.miniApp.credentialsRequired);
+      setError(message);
     } finally {
       setBusy(false);
     }
@@ -99,9 +124,9 @@ export function TelegramConnection() {
     <section className="panel grid gap-3 p-5" data-testid="telegram-connection" aria-label={t.telegram.title}>
       <p className="text-sm text-muted">{t.telegram.title}</p>
       {status?.connected ? null : <p className="text-sm text-muted">{t.telegram.description}</p>}
-      {error ? (
+      {shownError ? (
         <p className="text-sm text-danger" role="alert">
-          {error}
+          {shownError}
         </p>
       ) : null}
       {status?.connected ? (
@@ -121,13 +146,23 @@ export function TelegramConnection() {
           {link ? (
             <Notice>
               {t.telegram.pending}{" "}
-              <a href={link.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-accent underline"
+                onClick={(event) => {
+                  if (isTelegramMiniApp() && openTelegramDeepLink(link.url)) {
+                    event.preventDefault();
+                  }
+                }}
+              >
                 {t.telegram.open}
               </a>
             </Notice>
           ) : null}
           <Button disabled={busy || !status} onClick={() => void connect()}>
-            {busy ? t.telegram.connecting : t.telegram.connect}
+            {busy ? (isTelegramMiniApp() ? t.miniApp.connecting : t.telegram.connecting) : t.telegram.connect}
           </Button>
         </>
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageHint } from "@/components/coins/usage";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -176,6 +177,7 @@ export default function LibraryDetailPage() {
             <p className="text-sm text-muted">{t.app.uploadsComingSoon}</p>
           )}
         </div>
+        {fileUploadsEnabled ? <UsageHint feature="storage" /> : null}
         {libraryDocuments.length === 0 ? (
           <p className="text-sm text-muted">{t.app.emptyDocuments}</p>
         ) : (

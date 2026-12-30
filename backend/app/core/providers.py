@@ -6,9 +6,12 @@ from urllib.parse import urlparse
 
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 GEMINI_NATIVE_URL = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_AI_MODEL = "gpt-4o-mini"
-DEFAULT_TRANSCRIPTION_MODEL = "whisper-1"
+DEFAULT_AI_MODEL = "gpt-6-luna"
+DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+# Earlier OpenAI defaults. Env files copied from the old example still carry them.
+LEGACY_AI_MODEL = "gpt-4o-mini"
+LEGACY_TRANSCRIPTION_MODEL = "whisper-1"
 EMBEDDING_MODELS = {
     "openai": DEFAULT_EMBEDDING_MODEL,
     "openrouter": "openai/text-embedding-3-small",
@@ -29,8 +32,8 @@ PROVIDERS = {
     "openai": Provider("openai", OPENAI_BASE_URL, DEFAULT_AI_MODEL, DEFAULT_TRANSCRIPTION_MODEL),
     "groq": Provider("groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "whisper-large-v3-turbo"),
     "gemini": Provider("gemini", f"{GEMINI_NATIVE_URL}/openai", "gemini-helium", "gemini-transcribe-1"),
-    "openrouter": Provider("openrouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini", "openai/whisper-large-v3"),
-    "vercel": Provider("vercel", "https://ai-gateway.vercel.sh/v1", "openai/gpt-4o-mini", "openai/whisper-1"),
+    "openrouter": Provider("openrouter", "https://openrouter.ai/api/v1", "openai/gpt-6-luna", "openai/whisper-large-v3"),
+    "vercel": Provider("vercel", "https://ai-gateway.vercel.sh/v1", "openai/gpt-6-luna", "openai/gpt-transcribe"),
     "deepseek": Provider("deepseek", "https://api.deepseek.com/v1", "deepseek-chat", None),
     "mistral": Provider("mistral", "https://api.mistral.ai/v1", "mistral-small-latest", "voxtral-mini-latest"),
     "cerebras": Provider("cerebras", "https://api.cerebras.ai/v1", "gpt-oss-120b", None),

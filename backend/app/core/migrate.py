@@ -77,7 +77,12 @@ def run_migrations() -> None:
 
 def register_telegram() -> None:
     """Register the Telegram webhook and commands during production deploys only."""
-    if os.getenv("VERCEL_ENV") != "production":
+    vercel_prod = os.getenv("VERCEL_ENV") == "production"
+    vps_prod = (
+        os.getenv("APP_ENV") == "production"
+        and os.getenv("REGISTER_TELEGRAM_ON_MIGRATE", "").strip().lower() in {"1", "true", "yes"}
+    )
+    if not (vercel_prod or vps_prod):
         return
     settings = get_settings()
     if not settings.telegram_configured:

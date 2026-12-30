@@ -3,9 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp } from "@/components/providers/app-provider";
+import { AddCredentials } from "@/components/settings/add-credentials";
 import { PurposeSetting } from "@/components/settings/purpose-setting";
 import { TelegramConnection } from "@/components/settings/telegram-connection";
 import { inlineError } from "@/lib/client";
+import { AccountSecuritySettings } from "@/components/settings/account-security";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
@@ -36,7 +38,7 @@ export default function SettingsPage() {
         <Field label={t.auth.fullName}>
           <Input value={name} onChange={(event) => setName(event.target.value)} required />
         </Field>
-        <p className="text-sm text-muted">{user?.email}</p>
+        <p className="text-sm text-muted">{user?.email || t.miniApp.noEmail}</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {status ? <Notice>{status}</Notice> : null}
         <Button type="submit" className="mobile-save-button">{t.app.saveProfile}</Button>
@@ -48,12 +50,14 @@ export default function SettingsPage() {
         <PreferenceControls />
       </div>
       <PurposeSetting />
+      <AddCredentials />
       <TelegramConnection />
       <Notice>{t.app.remotePending}</Notice>
       <div className="panel grid gap-2 p-5 text-sm text-muted">
         <p>{t.app.localMode}</p>
         <p>{t.app.settingsHelp}</p>
       </div>
+      <AccountSecuritySettings />
     </div>
   );
 }

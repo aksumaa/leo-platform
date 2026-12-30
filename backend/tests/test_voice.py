@@ -31,7 +31,7 @@ def provider(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "ai_provider", "openai-compatible")
     monkeypatch.setattr(settings, "transcription_api_key", "")
     monkeypatch.setattr(settings, "transcription_base_url", "")
-    monkeypatch.setattr(settings, "transcription_model", "whisper-1")
+    monkeypatch.setattr(settings, "transcription_model", "gpt-transcribe")
     monkeypatch.setattr(settings, "embedding_provider", "local")
     monkeypatch.setattr(settings, "storage_backend", "local")
     monkeypatch.setattr(settings, "storage_dir", str(tmp_path))
@@ -86,7 +86,7 @@ def test_transcription_uses_ai_settings_and_detects_language(client, auth_header
     call = provider["calls"][0]
     assert call["url"] == "https://speech.example.test/v1/audio/transcriptions"
     assert call["headers"]["Authorization"] == "Bearer test-ai-key"
-    assert call["data"] == {"model": "whisper-1", "response_format": "verbose_json"}
+    assert call["data"] == {"model": "gpt-transcribe", "response_format": "json"}
     assert "test-ai-key" not in response.text
     assert list(provider["storage"].iterdir()) == []
 
@@ -96,8 +96,40 @@ def test_transcription_forwards_selected_language(client, auth_headers, provider
     provider["replies"].append(httpx.Response(200, json={"text": "Salom"}))
     response = send(client, auth_headers, language=language)
     assert response.status_code == 200
-    assert provider["calls"][0]["data"]["language"] == language
+    assert "language" not in provider["calls"][0]["data"]
+    assert provider["calls"][0]["data"]["languages[]"] == [language]
     assert response.json()["language"] == language
+
+
+def test_whisper_still_sends_singular_language(client, auth_headers, provider, monkeypatch):
+    monkeypatch.setattr(provider["settings"], "transcription_model", "whisper-1")
+    provider["replies"].append(httpx.Response(200, json={"text": "Salom"}))
+    response = send(client, auth_headers, language="uz")
+    assert response.status_code == 200
+    assert provider["calls"][0]["data"]["language"] == "uz"
+    assert "languages[]" not in provider["calls"][0]["data"]
+    assert provider["calls"][0]["data"]["response_format"] == "verbose_json"
+
+
+@pytest.mark.parametrize("model", ["gpt-transcribe", "whisper-1"])
+def test_rejected_language_hint_retries_without_it(client, auth_headers, provider, monkeypatch, model):
+    monkeypatch.setattr(provider["settings"], "transcription_model", model)
+    provider["replies"].extend([
+        httpx.Response(400, json={"error": {"code": "unsupported_language"}}),
+        httpx.Response(200, json={"text": "Salom", "languages": []}),
+    ])
+    response = send(client, auth_headers, language="uz")
+    assert response.status_code == 200
+    assert response.json()["language"] == "uz"
+    assert len(provider["calls"]) == 2
+    assert not {"language", "languages[]"} & set(provider["calls"][1]["data"])
+
+
+def test_gpt_transcribe_reads_languages_array(client, auth_headers, provider):
+    provider["replies"].append(httpx.Response(200, json={"text": "Salom", "languages": [{"code": "uz"}]}))
+    response = send(client, auth_headers)
+    assert response.status_code == 200
+    assert response.json()["language"] == "uz"
 
 
 def test_dedicated_transcription_settings_win(client, auth_headers, provider, monkeypatch):
@@ -111,7 +143,8 @@ def test_dedicated_transcription_settings_win(client, auth_headers, provider, mo
     assert call["data"]["response_format"] == "json"
 
 
-def test_verbose_format_falls_back_to_json(client, auth_headers, provider):
+def test_verbose_format_falls_back_to_json(client, auth_headers, provider, monkeypatch):
+    monkeypatch.setattr(provider["settings"], "transcription_model", "whisper-1")
     provider["replies"].extend([httpx.Response(400, json={}), httpx.Response(200, json={"text": "ok"})])
     response = send(client, auth_headers)
     assert response.status_code == 200

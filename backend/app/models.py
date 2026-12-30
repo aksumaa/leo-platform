@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -44,10 +46,11 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("telegram_id", name="uq_users_telegram_id"),
         CheckConstraint("purpose IN ('memories', 'study', 'both')", name="ck_users_purpose"),
+        CheckConstraint("plan IN ('free', 'pro')", name="ck_users_plan"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True, nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     avatar: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -58,6 +61,11 @@ class User(TimestampMixin, Base):
     onboarding_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     purpose: Mapped[str] = mapped_column(String(16), default="both", server_default="both", nullable=False)
+    plan: Mapped[str] = mapped_column(String(16), default="free", server_default="free", nullable=False)
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Access tokens issued up to this moment are refused.
+    sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
     password_resets: Mapped[list["PasswordResetToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -100,6 +108,33 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user: Mapped[User] = relationship(back_populates="password_resets")
+
+
+class RateLimitEvent(Base):
+    """One counted attempt. The key is a keyed hash, so no email or IP address is stored."""
+
+    __tablename__ = "rate_limit_events"
+    __table_args__ = (
+        Index("ix_rate_limit_events_key_expires", "key_hash", "expires_at"),
+        Index("ix_rate_limit_events_expires_at", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReauthProof(Base):
+    """A single-use proof of identity for an account without a password."""
+
+    __tablename__ = "reauth_proofs"
+    __table_args__ = (CheckConstraint("kind IN ('code', 'google')", name="ck_reauth_proofs_kind"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    proof_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class UserAuthAccount(Base):
@@ -433,6 +468,25 @@ class TelegramChat(TimestampMixin, Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     awaiting_question_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    default_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL", name="fk_telegram_chats_default_library_id"), nullable=True
+    )
+    shelf_thought_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("thoughts.id", ondelete="SET NULL", name="fk_telegram_chats_shelf_thought_id"), nullable=True
+    )
+    shelf_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramShelfMove(Base):
+    """The last bot move of a note, kept so it can be undone."""
+
+    __tablename__ = "telegram_shelf_moves"
+
+    thought_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), primary_key=True)
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    previous_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class TelegramLinkCode(Base):
@@ -544,4 +598,127 @@ class LibraryReport(Base):
     library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class UsageEvent(Base):
+    """One metered use. Holds counts and cost only, never content."""
+
+    __tablename__ = "usage_events"
+    __table_args__ = (Index("ix_usage_events_user_created", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    feature: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    audio_seconds: Mapped[float] = mapped_column(Float, default=0, server_default="0", nullable=False)
+    cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AdminState(Base):
+    """Login protection for the single admin account."""
+
+    __tablename__ = "admin_state"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_admin_state_single"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    window_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_totp_step: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
+
+
+class AdminSession(Base):
+    __tablename__ = "admin_sessions"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    credentials_tag: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_log"
+    __table_args__ = (Index("ix_admin_audit_log_created_at", "created_at"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Wallet(Base):
+    """Coin balance and timed Pro access. users.plan = 'pro' stays the open-ended admin grant."""
+
+    __tablename__ = "wallets"
+    __table_args__ = (CheckConstraint("balance >= 0", name="ck_wallets_balance"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    referral_code: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+    pro_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CoinEntry(Base):
+    __tablename__ = "coin_ledger"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_coin_ledger_key"),
+        Index("ix_coin_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class RewardClaim(Base):
+    """HMAC of an email, Google or Telegram identity that used its signup rewards. Survives account deletion."""
+
+    __tablename__ = "reward_claims"
+    __table_args__ = (Index("ix_reward_claims_user_id", "user_id"),)
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    identity_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Referral(Base):
+    __tablename__ = "referrals"
+    __table_args__ = (
+        UniqueConstraint("invitee_id", name="uq_referrals_invitee"),
+        CheckConstraint("status IN ('pending', 'rewarded', 'rejected')", name="ck_referrals_status"),
+        CheckConstraint("inviter_id <> invitee_id", name="ck_referrals_not_self"),
+        Index("ix_referrals_inviter_id", "inviter_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    inviter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    invitee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending", nullable=False)
+    reject_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    active_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    last_active_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PendingReferral(Base):
+    """A bot /start ref_CODE from a Telegram account that has no LEO account yet."""
+
+    __tablename__ = "pending_referrals"
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    inviter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

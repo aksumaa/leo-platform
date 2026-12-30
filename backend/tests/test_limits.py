@@ -1,3 +1,4 @@
+from app.services.usage import PLAN_LIMITS
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -17,7 +18,7 @@ def ai(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "ai_api_key", "test-ai-key")
     monkeypatch.setattr(settings, "embedding_provider", "local")
-    monkeypatch.setattr(settings, "assistant_daily_limit", 2)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "assistant", 2)
     calls = []
 
     def fake_complete(messages, **kwargs):
@@ -68,7 +69,7 @@ def test_transcription_daily_limit(client, auth_headers, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "transcription_api_key", "test-key")
     monkeypatch.setattr(settings, "transcription_base_url", "https://speech.example.test/v1")
-    monkeypatch.setattr(settings, "transcription_daily_limit", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "transcription", 1)
     calls = []
 
     def fake_transcribe(audio, language=None):
@@ -96,10 +97,10 @@ def test_transcription_daily_limit(client, auth_headers, monkeypatch):
 
 def test_daily_count_survives_rate_window_and_resets_next_day(db, monkeypatch):
     settings = get_settings()
-    monkeypatch.setattr(settings, "transcription_daily_limit", 2)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "transcription", 2)
     monkeypatch.setattr(settings, "transcription_rate_limit", 5)
     monkeypatch.setattr(settings, "transcription_rate_window_seconds", 1)
-    monkeypatch.setattr(settings, "assistant_daily_limit", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "assistant", 1)
     user = User(email=f"day-{uuid.uuid4().hex[:8]}@example.com", full_name="Day")
     db.add(user)
     db.commit()

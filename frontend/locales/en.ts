@@ -1,3 +1,5 @@
+import { adminEn } from "./admin";
+import { miniAppEn } from "./mini-app";
 import { purposeEn } from "./purpose";
 import { sharingEn } from "./sharing";
 export const en = {
@@ -225,7 +227,16 @@ export const en = {
     signup: "Create account",
     reset: "Request reset",
     google: "Continue with Google",
-    googleUnavailable: "Google sign-in is prepared on the backend and waits for OAuth credentials.",
+    googleUnavailable: "Google sign-in is not configured on this server.",
+    googleCancelled: "Google sign-in was cancelled.",
+    googleFailed: "Google sign-in failed. Try again.",
+    googleStateInvalid: "Google sign-in expired or could not be verified. Try again.",
+    googleLinkTitle: "Confirm your LEO password",
+    googleLinkBody: "An account with this email already exists. Enter your LEO password to link Google sign-in.",
+    googleLinkSubmit: "Confirm and link Google",
+    googleLinkExpired: "Google link session expired. Start Google sign-in again.",
+    googleInvalidPassword: "Incorrect LEO password.",
+    googleSigningIn: "Completing Google sign-in…",
     notAvailableYet: "Not available yet",
     forgot: "Forgot password?",
     forgotBody: "If that account exists, you can set a new password. Email delivery is used when SMTP is configured.",
@@ -528,6 +539,7 @@ export const en = {
       emptyResult: "No speech was found in this audio. Try again or record again.",
       notConfigured: "Speech-to-text is not available on this server yet.",
       saveFailed: "The note could not be saved. Your text is still here.",
+      storageLimit: "Your storage is full. Free up space or save only the text.",
       storageFailed: "The original audio could not be stored. Try again or save only the text.",
       sessionExpired: "Your session has expired. Sign in again in a new tab, then retry here.",
       emptyNote: "Add some text before saving.",
@@ -549,6 +561,8 @@ export const en = {
     failed: "Telegram could not be connected. Try again.",
   },
   purpose: purposeEn,
+  admin: adminEn,
+  miniApp: miniAppEn,
   sharing: sharingEn,
   types: {
     note: "Notes",

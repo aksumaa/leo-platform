@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 
 from app.core.config import get_settings
 from app.core.providers import GEMINI_NATIVE_URL, key_format, provider_label
+from app.services.metering import record_chat
 
 logger = logging.getLogger("leo.ai")
 _resolved_models: dict[str, str] = {}
@@ -83,6 +84,12 @@ def _rejection(response: httpx.Response) -> HTTPException:
 def _chat(model: str, messages: list[dict[str, str]], temperature: float | None) -> httpx.Response:
     settings = get_settings()
     body: dict = {"model": model, "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages]}
+    if model.rsplit("/", 1)[-1].lower().startswith("gpt-6-luna"):
+        if provider_label(settings.ai_base_url) == "openai":
+            # Luna reasons by default and accepts temperature only with reasoning off.
+            body["reasoning_effort"] = "none"
+        else:
+            temperature = None
     if temperature is not None:
         body["temperature"] = temperature
     try:
@@ -137,10 +144,12 @@ def _openai_compatible(messages: list[dict[str, str]], temperature: float) -> st
             if retry.status_code < 400:
                 _resolved_models[settings.ai_model] = fallback
                 response = retry
+                model = fallback
     if response.status_code >= 400:
         raise _rejection(response)
     try:
         payload = response.json()
+        record_chat(model, payload)
         content = payload["choices"][0]["message"]["content"]
         if isinstance(content, list):
             content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
@@ -176,6 +185,7 @@ def _anthropic(messages: list[dict[str, str]], temperature: float) -> str:
     if response.status_code >= 400:
         raise _rejection(response)
     payload = response.json()
+    record_chat(settings.ai_model or "claude-3-5-haiku-latest", payload)
     try:
         return "".join(block.get("text", "") for block in payload["content"]).strip()
     except (KeyError, TypeError) as exc:
@@ -228,10 +238,13 @@ def _gemini(messages: list[dict[str, str]]) -> str:
         if retry.status_code < 400:
             _resolved_models[settings.ai_model] = "gemini-flash-latest"
             response = retry
+            model = "gemini-flash-latest"
     if response.status_code >= 400:
         raise _rejection(response)
     try:
-        text = gemini_text(response.json())
+        payload = response.json()
+        record_chat(model, payload)
+        text = gemini_text(payload)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=502, detail="The AI provider returned an unexpected response") from exc
     if not text:
