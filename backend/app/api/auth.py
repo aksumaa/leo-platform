@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
@@ -18,15 +18,16 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
-from app.api.account import finish_google
 from app.deps import get_current_user
 from app.models import DashboardPreference, Library, RefreshToken, User, UserAuthAccount
 from app.schemas import (
+    ForgotPasswordRequest,
     GoogleLinkRequest,
     LoginRequest,
     OnboardingCompleteRequest,
     RefreshRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TelegramMiniAppAuthRequest,
     TokenResponse,
     UserOut,
@@ -54,7 +55,7 @@ def _issue_tokens(db: Session, user: User, remember: bool = True) -> TokenRespon
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
     user.last_active_at = datetime.now(UTC)
-    access = create_access_token(user.id, user.password_hash)
+    access = create_access_token(user.id)
     raw, token_hash, expires = create_refresh_token(settings.refresh_token_days if remember else 1)
     db.add(RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires))
     db.commit()
@@ -217,6 +218,25 @@ def complete_onboarding(
     return user_out(user)
 
 
+@router.post("/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Response:
+    from app.api import account
+
+    return account.forgot_password(payload.email, payload.language, request, background, db)
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.api import account
+
+    return account.reset_password(payload, request, db)
+
+
 OAUTH_STATE_COOKIE = "leo_google_state"
 OAUTH_HANDOFF_COOKIE = "leo_google_handoff"
 OAUTH_STATE_TTL = timedelta(minutes=10)
@@ -285,6 +305,8 @@ def google_callback(
     error: str | None = None,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
+    from app.api.account import finish_google
+
     reauth = finish_google(request, db, code, state, error)
     if reauth is not None:
         return reauth

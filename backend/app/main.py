@@ -6,8 +6,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app.api import admin, assistant, auth, books, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, thoughts, voice
-from app.api import account
 from app.core.config import get_settings
+from app.api import account
 from app.core.redis import get_redis
 from app.services.admin_auth import AdminError
 from app.services.metering import MeteringMiddleware

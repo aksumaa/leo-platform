@@ -18,7 +18,7 @@ from app.core.database import get_db
 from app.core.security import hash_token, verify_password
 from app.deps import get_current_user
 from app.models import RefreshToken, User
-from app.schemas import ForgotPasswordRequest, ResetPasswordRequest, TokenResponse
+from app.schemas import ResetPasswordRequest, TokenResponse
 from app.services import account, google_oauth, mailer, rate_limit
 from app.services.account import AccountError
 
@@ -27,6 +27,11 @@ PROOF_COOKIE = "leo_reauth"
 ATTEMPTS = 10
 ATTEMPT_WINDOW = timedelta(minutes=15)
 Language = Literal["en", "ru", "uz"]
+
+
+def _error(exc: AccountError) -> JSONResponse:
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+    return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status_code, headers=headers)
 
 
 class _Route(APIRoute):
@@ -39,17 +44,12 @@ class _Route(APIRoute):
             try:
                 return await handler(request)
             except AccountError as exc:
-                headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
-                return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status_code, headers=headers)
+                return _error(exc)
 
         return wrapped
 
 
 router = APIRouter(tags=["account"], route_class=_Route)
-
-
-class ForgotRequest(ForgotPasswordRequest):
-    language: Language | None = None
 
 
 class CodeRequest(BaseModel):
@@ -120,25 +120,27 @@ def _replace_password(db: Session, user: User, password: str, refresh_token: str
     return _issue_tokens(db, user, remember=remember)
 
 
-@router.post("/auth/forgot-password")
-def forgot_password(
-    payload: ForgotRequest, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)
-) -> dict:
-    _require_mail()
-    email = payload.email.lower()
-    # Both limits apply before any lookup, so they answer the same for unknown addresses.
-    account.limit(db, f"forgot-ip:{rate_limit.client_ip(request)}", 10, timedelta(hours=1))
-    account.limit(db, f"forgot-email:{email}", 3, timedelta(hours=1))
-    background.add_task(account.deliver_reset, db.get_bind(), email, payload.language)
-    return {"detail": RESET_REQUESTED}
+def forgot_password(email: str, language: str | None, request: Request, background: BackgroundTasks, db: Session) -> Response:
+    email = email.lower()
+    try:
+        _require_mail()
+        # Both limits apply before any lookup, so they answer the same for unknown addresses.
+        account.limit(db, f"forgot-ip:{rate_limit.client_ip(request)}", 10, timedelta(hours=1))
+        account.limit(db, f"forgot-email:{email}", 3, timedelta(hours=1))
+    except AccountError as exc:
+        return _error(exc)
+    background.add_task(account.deliver_reset, db.get_bind(), email, language)
+    return JSONResponse({"detail": RESET_REQUESTED})
 
 
-@router.post("/auth/reset-password")
-def reset_password(payload: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)) -> dict:
-    _require_mail()
-    account.limit(db, f"reset-ip:{rate_limit.client_ip(request)}", 20, ATTEMPT_WINDOW)
-    account.reset_password(db, payload.token, payload.password)
-    return {"detail": "Password updated"}
+def reset_password(payload: ResetPasswordRequest, request: Request, db: Session) -> Response:
+    try:
+        _require_mail()
+        account.limit(db, f"reset-ip:{rate_limit.client_ip(request)}", 20, ATTEMPT_WINDOW)
+        account.reset_password(db, payload.token, payload.password)
+    except AccountError as exc:
+        return _error(exc)
+    return JSONResponse({"detail": "Password updated"})
 
 
 @router.get("/account/security")

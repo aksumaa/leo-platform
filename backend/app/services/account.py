@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password, hash_token
+from app.deps import REVOKED_PREFIX
 from app.models import (
     ContentSave,
     Document,
@@ -148,6 +149,19 @@ def set_password(db: Session, user: User, password: str) -> None:
         .execution_options(synchronize_session=False)
     )
     _open_tokens(db, user.id).update({PasswordResetToken.used_at: now}, synchronize_session=False)
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id, PasswordResetToken.token_hash.startswith(REVOKED_PREFIX)
+    ).delete(synchronize_session=False)
+    # Access tokens issued up to now stop working.
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=_proof_hash(REVOKED_PREFIX, user.id, secrets.token_hex(16)),
+            created_at=now,
+            used_at=now,
+            expires_at=now + timedelta(days=1),
+        )
+    )
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
 
 
