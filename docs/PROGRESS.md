@@ -1,44 +1,46 @@
 # LEO progress
 
-Updated 2026-12-31. main `d95c284`, Alembic head `b5d1e7a3c948`.
+Updated 2026-12-31. Alembic head `b5d1e7a3c948`. Checked items ship with the PR named.
 
 ## Done and live
-- [x] #14 model migration code, #15 admin panel, #24 admin reports
-- [x] #19 bot shelves and Mini App login, #21 coins and Pro limits
-- [x] #22 password reset/change, account deletion; #23 search and >100 notes
-- [x] #18 mobile layout, #25 mobile shelves and tab bar
+- [x] #14 model code, #15 admin, #19 bot shelves + Mini App, #21 coins and Pro limits
+- [x] #22 account security, #23 search, #24 admin reports, #18 and #25 mobile layout
 - [x] #17 `docs/PLAN.md` (merged at `d95c284`)
+- [x] 1. Login rate limit (10 per email, 50 per IP in 15 min) (#26)
 
 ## Unfinished
-- [ ] 1 Login rate limit: coded, PR #26, checks running
-- [ ] 2 Draft privacy and terms: coded, not tested
-- [ ] 3 Landing help, Free/Pro "Coming soon", logo: coded, not tested
-- [ ] 4 Free error monitoring and a tested restore on a non-production DB
-- [ ] 5 "Resolve" button for admin reports
-- [ ] 6 PROGRESS.md, ROADMAP.md, OPERATIONS.md
-- [ ] 7 Uzbek explainer video script, then GO / NO-GO
+- [ ] 2. Draft /privacy and /terms in UZ, RU, EN
+- [ ] 3. Landing: how LEO helps, Free/Pro "Coming soon", logo and icons
+- [ ] 4. Error monitoring in /admin, /api/health/ready, restore drill passed locally
+- [ ] 5. Resolve button for admin reports
+- [ ] 6. docs/ROADMAP.md and docs/OPERATIONS.md
+- [ ] 7. docs/VIDEO_SCRIPT.md and GO / NO-GO
 
 ## Blockers
-- None for this checklist.
-- Production keeps `AI_MODEL=gpt-4.1` and `whisper-1`. Switch by **2027-01-10**
+- Production keeps `AI_MODEL=gpt-4.1` and `whisper-1` by choice. Switch by **2027-01-10**
   (`gpt-4.1` shuts down 2027-01-14, `whisper-1` 2027-02-26).
+- Uzbek transcription quality is unverified; `whisper-1` rejects the `uz` hint.
+- Google login, real Telegram client and reset email delivery are untested live.
 
 ## User manual actions
-1. By 2027-01-10 set `AI_MODEL=gpt-6-luna` and `TRANSCRIPTION_MODEL=gpt-transcribe` in Vercel, redeploy, test Uzbek chat and voice.
-2. Review the draft privacy policy and terms with a lawyer.
-3. Test Google login, the Telegram bot, the Mini App and one reset email on your own account.
+1. On your own account test Google login, the Telegram bot, the Mini App and one reset email.
+2. Record one real Uzbek voice note on your phone and check the text.
+3. By 2027-01-10 set `AI_MODEL=gpt-6-luna`, `TRANSCRIPTION_MODEL=gpt-transcribe` in Vercel, redeploy, retest.
+4. Fill in the bracketed parts of /privacy and /terms and review them with a lawyer.
+5. Set an OpenAI spend limit and keep regular Neon or `ops/backup/backup.sh` backups.
 
 ## Open branches and PRs
-- PR #26 `cursor/login-rate-limit-6511`
-- `cursor/legal-drafts-6511` (no PR yet, stacked on #26)
-- `cursor/landing-pricing-6511` (no PR yet, stacked on the legal branch)
+- `cursor/legal-drafts-6511` (prepared, no PR yet)
+- `cursor/landing-pricing-6511` (prepared, no PR yet)
+- `cursor/monitoring-backup-6511` (prepared, no PR yet)
+- `cursor/resolve-reports-6511` (prepared, no PR yet)
+- `cursor/docs-6511` (prepared, no PR yet)
+- `cursor/video-script-6511` (prepared, no PR yet)
 
 ## Rules
-- One item at a time, one PR each. Merge only after backend tests, tsc, lint, build and Playwright pass.
-- Tag main before each merge. No force push. No secrets in output or git.
-- Migrations: only a nullable column or one with a default.
+- One PR per item. Merge only when backend tests, tsc, lint, build and Playwright pass. Tag main first.
+- No force push, no secrets in output. UI in UZ, RU, EN. Tests on a local DB.
 - Ask only for new env variables, paid services or deleting data.
-- UI in UZ, RU, EN. Tests on a local DB. Live checks only on the two test accounts.
 
 ## Next step
-Finish checks for PR #26, tag main, merge, then test and merge item 2.
+Test and merge item 2: Draft /privacy and /terms in UZ, RU, EN.

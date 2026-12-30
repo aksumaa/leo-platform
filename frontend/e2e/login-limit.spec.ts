@@ -14,12 +14,10 @@ test("repeated failed sign-ins show a translated limit message", async ({ page, 
     const response = await request.post(`${apiURL}/api/auth/login`, { data: { email, password: "wrong-password" } });
     expect(response.status()).toBe(401);
   }
+  await page.goto("/login");
   for (const [locale, message] of Object.entries(messages)) {
-    await page.goto("/login");
-    await page.evaluate((value) => {
-      window.localStorage.setItem("leo.preferences", JSON.stringify({ theme: "light", locale: value }));
-    }, locale);
-    await page.reload();
+    await page.getByRole("combobox").selectOption(locale);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await page.locator('input[type="email"]').fill(email);
     await page.locator('input[type="password"]').fill("wrong-password");
     await page.locator('form button[type="submit"]').click();
