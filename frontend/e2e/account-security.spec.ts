@@ -17,7 +17,7 @@ with psycopg.connect("postgresql://leo:leo@localhost:5432/leo") as db:
   execFileSync(path.resolve("../backend/.venv/bin/python"), ["-c", script, statement, value]);
 }
 
-test.beforeAll(() => sql("DELETE FROM telegram_updates WHERE update_id < 0"));
+test.beforeAll(() => sql("DELETE FROM rate_limit_events"));
 
 async function account(request: APIRequestContext, language = "en") {
   const email = `sec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;

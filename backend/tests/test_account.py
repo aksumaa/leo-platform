@@ -16,8 +16,8 @@ from app.models import (
     Library,
     LibraryMember,
     PasswordResetToken,
+    RateLimitEvent,
     TelegramChat,
-    TelegramUpdate,
     Thought,
     User,
     UserAuthAccount,
@@ -55,7 +55,7 @@ class FakeSMTP:
 
 @pytest.fixture(autouse=True)
 def clean_limits(db):
-    db.query(TelegramUpdate).filter(TelegramUpdate.update_id < 0).delete()
+    db.query(RateLimitEvent).delete()
     db.commit()
 
 
@@ -185,7 +185,7 @@ def test_rate_limit_window_expires(db):
     window = timedelta(minutes=5)
     assert rate_limit.hit(db, "k", 1, window) == 0
     assert rate_limit.hit(db, "k", 1, window) > 0
-    db.query(TelegramUpdate).filter(TelegramUpdate.update_id < 0).update({"created_at": datetime.now(UTC) - window * 2})
+    db.query(RateLimitEvent).update({"expires_at": datetime.now(UTC) - timedelta(seconds=1)})
     db.commit()
     assert rate_limit.hit(db, "k", 1, window) == 0
 

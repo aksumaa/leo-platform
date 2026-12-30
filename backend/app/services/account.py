@@ -8,11 +8,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password, hash_token
-from app.deps import REVOKED_PREFIX
 from app.models import (
     ContentSave,
     Document,
@@ -20,6 +20,7 @@ from app.models import (
     Library,
     LibraryMember,
     PasswordResetToken,
+    ReauthProof,
     RefreshToken,
     TelegramChat,
     TelegramLinkCode,
@@ -36,9 +37,8 @@ RESET_TTL = timedelta(minutes=30)
 REAUTH_TTL = timedelta(minutes=10)
 DAILY_RESET_EMAILS = 300  # Stays below Gmail's daily sending limit.
 
-# Re-authentication proofs share `password_reset_tokens`. The prefix keeps them apart from reset links.
-CODE = "c:"
-GOOGLE = "g:"
+CODE = "code"
+GOOGLE = "google"
 
 TELEGRAM_CODE = {
     "en": "Your LEO confirmation code: {code}\nIt expires in 10 minutes. Never share it with anyone.",
@@ -75,14 +75,13 @@ def _open_tokens(db: Session, user_id: UUID):
 
 def _proof_hash(kind: str, user_id: UUID, value: str) -> str:
     secret = get_settings().jwt_secret.encode()
-    digest = hmac.new(secret, f"{kind}{user_id}:{value}".encode(), hashlib.sha256).hexdigest()
-    return kind + digest[: 64 - len(kind)]
+    return hmac.new(secret, f"{kind}:{user_id}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
-def _consume(db: Session, token_hash: str, user_id: UUID | None = None) -> UUID | None:
+def _consume(db: Session, token_hash: str) -> UUID | None:
     """Mark a live token used in one statement, so two requests cannot both use it."""
     now = datetime.now(UTC)
-    statement = (
+    return db.execute(
         update(PasswordResetToken)
         .where(
             PasswordResetToken.token_hash == token_hash,
@@ -92,10 +91,7 @@ def _consume(db: Session, token_hash: str, user_id: UUID | None = None) -> UUID 
         .values(used_at=now)
         .returning(PasswordResetToken.user_id)
         .execution_options(synchronize_session=False)
-    )
-    if user_id is not None:
-        statement = statement.where(PasswordResetToken.user_id == user_id)
-    return db.execute(statement).scalar_one_or_none()
+    ).scalar_one_or_none()
 
 
 def public_url(path: str) -> str:
@@ -149,19 +145,8 @@ def set_password(db: Session, user: User, password: str) -> None:
         .execution_options(synchronize_session=False)
     )
     _open_tokens(db, user.id).update({PasswordResetToken.used_at: now}, synchronize_session=False)
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == user.id, PasswordResetToken.token_hash.startswith(REVOKED_PREFIX)
-    ).delete(synchronize_session=False)
-    # Access tokens issued up to now stop working.
-    db.add(
-        PasswordResetToken(
-            user_id=user.id,
-            token_hash=_proof_hash(REVOKED_PREFIX, user.id, secrets.token_hex(16)),
-            created_at=now,
-            used_at=now,
-            expires_at=now + timedelta(days=1),
-        )
-    )
+    user.sessions_revoked_at = now
+    db.query(ReauthProof).filter(ReauthProof.user_id == user.id).delete(synchronize_session=False)
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
 
 
@@ -206,15 +191,25 @@ def reauth_methods(db: Session, user: User) -> list[str]:
 
 
 def _store_proof(db: Session, user_id: UUID, kind: str, value: str) -> None:
-    now = datetime.now(UTC)
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == user_id, PasswordResetToken.token_hash.startswith(kind)
-    ).delete(synchronize_session=False)
-    db.add(
-        PasswordResetToken(
-            user_id=user_id, token_hash=_proof_hash(kind, user_id, value), expires_at=now + REAUTH_TTL, created_at=now
-        )
+    values = {"proof_hash": _proof_hash(kind, user_id, value), "expires_at": datetime.now(UTC) + REAUTH_TTL}
+    db.execute(
+        insert(ReauthProof)
+        .values(user_id=user_id, kind=kind, **values)
+        .on_conflict_do_update(index_elements=["user_id", "kind"], set_=values)
     )
+
+
+def _live_proof(kind: str, user_id: UUID, value: str):
+    return (
+        ReauthProof.user_id == user_id,
+        ReauthProof.kind == kind,
+        ReauthProof.proof_hash == _proof_hash(kind, user_id, value),
+        ReauthProof.expires_at > datetime.now(UTC),
+    )
+
+
+def _consume_proof(db: Session, kind: str, user_id: UUID, value: str) -> bool:
+    return db.query(ReauthProof).filter(*_live_proof(kind, user_id, value)).delete(synchronize_session=False) == 1
 
 
 def send_code(db: Session, user: User, method: str, language: str | None) -> None:
@@ -233,7 +228,7 @@ def send_code(db: Session, user: User, method: str, language: str | None) -> Non
             telegram.call("sendMessage", {"chat_id": user.telegram_id, "text": template.format(code=code)}, timeout=10)
     except (mailer.MailError, telegram.TelegramError) as exc:
         logger.error("Confirmation code failed: %s", exc)
-        _open_tokens(db, user.id).filter(PasswordResetToken.token_hash.startswith(CODE)).delete(synchronize_session=False)
+        _consume_proof(db, CODE, user.id, code)
         db.commit()
         raise AccountError(502, "delivery_failed", "The code could not be sent") from None
 
@@ -259,24 +254,16 @@ def store_google_proof(db: Session, user_id: UUID, subject: str) -> str | None:
 def has_google_proof(db: Session, user_id: UUID, proof: str | None) -> bool:
     if not proof:
         return False
-    return (
-        _open_tokens(db, user_id)
-        .filter(
-            PasswordResetToken.token_hash == _proof_hash(GOOGLE, user_id, proof),
-            PasswordResetToken.expires_at > datetime.now(UTC),
-        )
-        .first()
-        is not None
-    )
+    return db.query(ReauthProof.user_id).filter(*_live_proof(GOOGLE, user_id, proof)).first() is not None
 
 
 def consume_proof(db: Session, user: User, code: str | None, google_proof: str | None) -> None:
     if code:
-        if _consume(db, _proof_hash(CODE, user.id, code.strip()), user.id) is None:
-            db.rollback()
-            raise AccountError(400, "invalid_code", "The code is wrong or has expired")
-        return
-    if google_proof and _consume(db, _proof_hash(GOOGLE, user.id, google_proof), user.id) is not None:
+        if _consume_proof(db, CODE, user.id, code.strip()):
+            return
+        db.rollback()
+        raise AccountError(400, "invalid_code", "The code is wrong or has expired")
+    if google_proof and _consume_proof(db, GOOGLE, user.id, google_proof):
         return
     db.rollback()
     raise AccountError(400, "reauth_required", "Confirm it is you first")

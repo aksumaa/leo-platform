@@ -79,7 +79,7 @@ Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
 Set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`, then redeploy. For Gmail use `smtp.gmail.com`, port 587, the Gmail address as username and sender, and a Google app password. Port 465 uses implicit TLS. Reset links point at `APP_PUBLIC_URL`, which defaults to the production domain on Vercel. Without SMTP, `/api/auth/forgot-password` returns 503.
 
 - Reset links are single use, stored hashed in `password_reset_tokens`, and expire after 30 minutes. A reset ends every session.
-- Limits: 3 reset requests per email and 10 per IP each hour, and 300 reset emails per day. Counters live in the negative id range of `telegram_updates`, so no extra table is needed.
+- Limits: 3 reset requests per email and 10 per IP each hour, and 300 reset emails per day. Attempts are counted in the `rate_limit_events` table under keyed hashes.
 - Settings lets users change their password, which signs out other devices. Accounts without a password confirm with Google or a one-time code first.
 - Deleting an account needs the same confirmation, warns about shared libraries, and removes stored files.
 

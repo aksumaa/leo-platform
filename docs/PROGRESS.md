@@ -29,7 +29,7 @@ Updated 2026-12-30. PRs #13 and #14 merged into main; PR #15 approved for merge.
 | Google, Telegram, Mini App | partial | Local tests pass; no real login tested; Mini App loads notes once |
 | Bot library choice | missing | `backend/app/api/telegram.py` saves to Inbox only |
 | Phone layout | partial | 360px checks pass; no full live pass |
-| Password change, delete account | built, awaiting merge | `backend/app/api/account.py`; no migration |
+| Password change, delete account | built, awaiting merge | `backend/app/api/account.py`; migration `b5d1e7a3c948` |
 | Password reset | built, awaiting merge | SMTP + STARTTLS; after merge redeploy and send one test reset |
 | Landing | partial | FAQ and pricing exist; no privacy or terms pages |
 | Admin, 2FA, plans | done in PR #15 | No payments; Pro is a label only |
