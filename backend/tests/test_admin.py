@@ -72,7 +72,7 @@ def test_panel_is_off_without_valid_config(client, configured, monkeypatch, fiel
 def test_every_admin_route_rejects_users(client, configured, auth_headers):
     target = uuid.uuid4()
     routes = [
-        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None),
+        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None), ("get", "/reports", None),
         ("get", f"/users/{target}", None), ("put", f"/users/{target}/plan", {"plan": "pro"}),
         ("put", f"/users/{target}/block", {"blocked": True}),
     ]
@@ -240,3 +240,29 @@ def test_telegram_bot_meters_and_refuses_blocked_users(client, admin, monkeypatc
     send("second note")
     assert sent[-1] == "Your account has been blocked."
     assert db.query(Thought).filter_by(user_id=user.id).count() == 1
+
+
+def test_reports_list(client, admin):
+    owner, first, second = register(client), register(client), register(client)
+    created = client.post(
+        "/api/libraries", headers=owner["headers"], json={"name": "Reported shelf", "visibility": "public", "confirm_public": True}
+    )
+    assert created.status_code == 201, created.text
+    url = f"/api/libraries/{created.json()['id']}"
+    for member in (first, second):
+        assert client.post(f"{url}/report", headers=member["headers"], json={"reason": "Spam links"}).status_code == 201
+
+    def mine():
+        body = client.get("/api/admin/reports", headers=admin).json()
+        return [item for item in body["items"] if item["library_id"] == created.json()["id"]]
+
+    items = mine()
+    assert len(items) == 2
+    assert items[0]["library_name"] == "Reported shelf"
+    assert items[0]["library_reports"] == 2
+    assert items[0]["reason"] == "Spam links"
+    assert items[0]["owner"] == {"id": owner["id"], "label": owner["email"], "blocked": False}
+    assert {item["reporter"]["id"] for item in items} == {first["id"], second["id"]}
+
+    assert client.put(url, headers=owner["headers"], json={"visibility": "private"}).status_code == 200
+    assert mine()[0]["library_name"] is None
