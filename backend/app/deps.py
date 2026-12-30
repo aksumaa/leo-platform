@@ -4,9 +4,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.models import PasswordResetToken
 from app.core.database import get_db
 from app.core.security import access_token_issued_at, decode_access_token
-from app.models import PasswordResetToken, User
+from app.models import User
 from app.services.metering import bind_user
 
 bearer = HTTPBearer(auto_error=False)
