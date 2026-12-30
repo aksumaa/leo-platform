@@ -92,7 +92,7 @@ export default function AssistantPage() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[240px_1fr]">
-      <aside className="panel grid gap-2 p-4">
+      <aside className="panel grid gap-2 p-4 max-lg:order-last">
         <h2 className="text-sm font-medium">{t.app.history}</h2>
         {conversations.length === 0 ? <p className="text-sm text-muted">{t.app.assistantPlaceholder}</p> : null}
         {conversations.map((item) => (
@@ -158,7 +158,7 @@ export default function AssistantPage() {
           )}
         </div>
         <form
-          className="flex flex-wrap gap-2"
+          className="mobile-save-bar flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             void send(input);

@@ -125,7 +125,7 @@ export default function LibraryDetailPage() {
           <Field label={t.app.libraryDescription}>
             <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
           </Field>
-          <Button type="submit">{t.app.save}</Button>
+          <Button type="submit" className="mobile-save-button">{t.app.save}</Button>
         </form>
       ) : null}
 
@@ -159,7 +159,7 @@ export default function LibraryDetailPage() {
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-medium">{t.app.documents}</h2>
           {fileUploadsEnabled ? (
-            <label className="cursor-pointer text-sm">
+            <label className="cursor-pointer text-sm max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-accent-soft max-md:px-4">
               {t.app.attach}
               <input
                 type="file"

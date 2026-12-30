@@ -116,7 +116,7 @@ export function TimeoutNoticeHost({
         <div
           data-timeout-notice=""
           role="alert"
-          className="fixed inset-x-0 bottom-4 z-[60] mx-auto flex w-[calc(100%-2rem)] max-w-lg flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm leading-6 text-ink shadow-[var(--shadow)]"
+          className="mobile-toast fixed inset-x-0 bottom-4 z-[60] mx-auto flex w-[calc(100%-2rem)] max-w-lg flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm leading-6 text-ink shadow-[var(--shadow)]"
         >
           <p className="min-w-0 flex-1">{message}</p>
           <div className="flex gap-2">

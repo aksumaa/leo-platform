@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MotionConfig } from "framer-motion";
 import { TimeoutNoticeHost } from "@/components/ui/timeout-notice";
 import { toast } from "@/components/ui/toast";
 import {
@@ -976,7 +977,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           title: input.title,
           content: input.content,
           content_type: input.type ?? "note",
-          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox")?.id,
+          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox" && item.ownerId === user?.id)?.id,
           collection_id: input.collectionId,
           document_id: documentId,
           url: input.url,
@@ -1309,9 +1310,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={value}>
-      <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
-        {children}
-      </TimeoutNoticeHost>
+      <MotionConfig reducedMotion="user">
+        <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
+          {children}
+        </TimeoutNoticeHost>
+      </MotionConfig>
     </AppContext.Provider>
   );
 }

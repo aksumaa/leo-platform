@@ -22,7 +22,7 @@ export function FinalCta({
         <LandingImage src="/landing/reader-window.webp" alt="" />
         <div className="absolute inset-0 bg-[#1e1b4b]/70" />
         <div className="relative px-6 py-14 text-white md:px-14 md:py-20">
-          <h2 className="display max-w-3xl text-3xl leading-tight sm:text-4xl md:text-5xl">{title}</h2>
+          <h2 className="display max-w-3xl text-3xl leading-tight max-sm:text-2xl sm:text-4xl md:text-5xl">{title}</h2>
           <p className="mt-4 max-w-xl text-base text-white/85 sm:text-lg">{body}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/signup">

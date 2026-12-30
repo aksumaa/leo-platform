@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Logo } from "@/components/brand/logo";
-import { PreferenceControls } from "@/components/layout/preference-controls";
+import { PublicHeader } from "@/components/layout/public-header";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
@@ -49,12 +48,9 @@ export function NewPasswordFields({
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   const { locale } = useApp();
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <Logo />
-        <PreferenceControls />
-      </div>
-      <div className="panel grid gap-4 p-7">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10 max-md:justify-start max-md:px-4 max-md:py-4">
+      <PublicHeader />
+      <div className="panel grid gap-4 p-7 max-md:p-5">
         <h1 className="display text-4xl text-navy">{title}</h1>
         {children}
         <Link href="/login" className="text-sm text-muted">

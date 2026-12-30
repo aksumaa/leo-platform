@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, Library, Lightbulb, Menu, Moon, Search, Sparkles, Sprout, Sun, X } from "lucide-react";
+import { BookOpen, Library, Lightbulb, Moon, Search, Sparkles, Sprout, Sun } from "lucide-react";
 import { AiStory } from "@/components/landing/ai-story";
 import { BookStory } from "@/components/landing/book-story";
 import { CinematicHero } from "@/components/landing/cinematic-hero";
@@ -19,6 +19,7 @@ import { SearchStory } from "@/components/landing/search-story";
 import { SecondBrain } from "@/components/landing/second-brain";
 import { Rise, Section, SectionIntro, TiltCard } from "@/components/landing/section";
 import { ThoughtsStory } from "@/components/landing/thoughts-story";
+import { MobileMenu } from "@/components/layout/mobile-drawer";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 
@@ -45,7 +46,6 @@ function Brand({ preload = false }: { preload?: boolean }) {
 export function LandingPage() {
   const { t, theme, setTheme } = useApp();
   const [scrolled, setScrolled] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
@@ -54,15 +54,6 @@ export function LandingPage() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  useEffect(() => {
-    if (!menu) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu]);
 
   const links = [
     ["#ecosystem", t.nav.features],
@@ -94,7 +85,7 @@ export function LandingPage() {
       <a href="#second-brain" className="skip-link">
         {t.landing.exploreCta}
       </a>
-      <header className={`sticky top-0 z-40 border-b ${scrolled || menu ? "border-line bg-bg/90 backdrop-blur-lg" : "border-transparent bg-transparent"}`}>
+      <header className={`mobile-header sticky top-0 z-40 border-b ${scrolled ? "border-line bg-bg/90 backdrop-blur-lg" : "border-transparent bg-transparent"}`}>
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:px-5">
           <Brand preload />
           <nav aria-label={t.landing.mainNav} className="hidden items-center gap-5 text-sm text-muted lg:flex">
@@ -105,47 +96,54 @@ export function LandingPage() {
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <LanguageSwitcher />
-            <button
-              type="button"
-              aria-label={theme === "light" ? t.app.dark : t.app.light}
-              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-              className="grid size-8 place-items-center rounded-full border border-line bg-surface text-ink"
-            >
-              {theme === "light" ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
-            </button>
-            <Link href="/login" className="hidden text-sm whitespace-nowrap lg:inline">
-              {t.nav.login}
-            </Link>
-            <Link href="/signup" className="hidden whitespace-nowrap sm:inline-flex">
-              <Button>{t.nav.signup}</Button>
-            </Link>
-            <button
-              type="button"
-              className="grid size-8 place-items-center text-ink lg:hidden"
-              onClick={() => setMenu((value) => !value)}
-              aria-expanded={menu}
-              aria-label={menu ? t.landing.closeMenu : t.landing.openMenu}
-            >
-              {menu ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-            </button>
+            <div className="contents max-lg:hidden">
+              <LanguageSwitcher />
+              <button
+                type="button"
+                aria-label={theme === "light" ? t.app.dark : t.app.light}
+                onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+                className="grid size-8 place-items-center rounded-full border border-line bg-surface text-ink"
+              >
+                {theme === "light" ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
+              </button>
+              <Link href="/login" className="hidden text-sm whitespace-nowrap lg:inline">
+                {t.nav.login}
+              </Link>
+              <Link href="/signup" className="hidden whitespace-nowrap sm:inline-flex">
+                <Button>{t.nav.signup}</Button>
+              </Link>
+            </div>
+            <MobileMenu brand={<Brand />}>
+              <nav aria-label={t.landing.mainNav} className="grid gap-1">
+                {links.map(([href, label]) => (
+                  <a key={href} href={href} className="flex min-h-11 items-center rounded-xl px-3 hover:bg-accent-soft">
+                    {label}
+                  </a>
+                ))}
+              </nav>
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                <LanguageSwitcher />
+                <button
+                  type="button"
+                  aria-label={theme === "light" ? t.app.dark : t.app.light}
+                  onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-3 text-sm text-ink"
+                >
+                  {theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+                  {theme === "light" ? t.app.dark : t.app.light}
+                </button>
+              </div>
+              <div className="mt-auto grid gap-2 border-t border-line pt-4">
+                <Link href="/login" className="flex min-h-11 items-center justify-center rounded-full border border-line px-4 text-sm font-medium">
+                  {t.nav.login}
+                </Link>
+                <Link href="/signup" className="grid">
+                  <Button className="w-full">{t.nav.signup}</Button>
+                </Link>
+              </div>
+            </MobileMenu>
           </div>
         </div>
-        {menu ? (
-          <nav aria-label={t.landing.mainNav} className="mx-3 mb-3 grid gap-1 rounded-3xl border border-line bg-surface p-3 text-ink shadow-[var(--shadow)] lg:hidden">
-            {links.map(([href, label]) => (
-              <a key={href} href={href} className="rounded-xl px-3 py-2 hover:bg-accent-soft" onClick={() => setMenu(false)}>
-                {label}
-              </a>
-            ))}
-            <Link href="/login" className="rounded-xl px-3 py-2 hover:bg-accent-soft">
-              {t.nav.login}
-            </Link>
-            <Link href="/signup" className="mt-1">
-              <Button className="w-full">{t.nav.signup}</Button>
-            </Link>
-          </nav>
-        ) : null}
       </header>
 
       <main>
@@ -154,7 +152,7 @@ export function LandingPage() {
 
         <Section id="ecosystem" split={false}>
           <SectionIntro title={t.landing.aboutTitle} body={t.landing.aboutBody} />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {ecosystem.map(({ label, href, icon: Icon }, index) => (
               <Rise key={href} delay={index * 0.04}>
                 <TiltCard className="h-full">

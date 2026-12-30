@@ -79,6 +79,11 @@ export function isUnavailable(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.status === 422 || error.status === 403);
 }
 
+/** Implicit targets for new notes: only the user's own private libraries. */
+export function isPrivateLibrary(library: { visibility: string; ownerId: string }, userId?: string): boolean {
+  return library.visibility === "private" && (!userId || library.ownerId === userId);
+}
+
 export function visibilityOf(value: string): Visibility {
   return value === "unlisted" || value === "selected" || value === "public" ? value : "private";
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { PublicHeader } from "@/components/layout/public-header";
 import { MiniAppSignIn } from "@/components/auth/mini-app-sign-in";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
@@ -240,12 +241,16 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <Logo />
-        <PreferenceControls />
-      </div>
-      <div className="panel grid gap-5 p-7">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10 max-md:justify-start max-md:px-4 max-md:py-4">
+      {inMiniApp ? (
+        <div className="mb-8 flex items-center justify-between max-md:mb-4">
+          <Logo />
+          <PreferenceControls />
+        </div>
+      ) : (
+        <PublicHeader mode={mode} />
+      )}
+      <div className="panel grid gap-5 p-7 max-md:p-5">
         {inMiniApp && (!ready || user || miniApp === null) ? (
           <LoadingState label={t.app.loading} />
         ) : telegramReady && !useExisting ? (
@@ -300,7 +305,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
           </Field>
           <Field label={t.auth.password}>
-              <div className="relative">
+              <div className="relative max-md:[&>input]:pr-12">
                 <Input
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -310,7 +315,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
                 />
                 <button
                   type="button"
-                  className="absolute right-3 top-2.5 text-muted"
+                  className="absolute right-3 top-2.5 text-muted max-md:top-1/2 max-md:right-0 max-md:grid max-md:size-11 max-md:-translate-y-1/2 max-md:place-items-center"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                 >
@@ -406,7 +411,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             {miniApp === "linked" ? t.miniApp.continue : t.miniApp.back}
           </Button>
         ) : null}
-        <div className="flex flex-wrap gap-3 text-sm text-muted">
+        <div className="flex flex-wrap gap-3 text-sm text-muted max-md:gap-y-0">
           {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
           {inMiniApp ? null : <Link href="/">{t.auth.backHome}</Link>}
         </div>
