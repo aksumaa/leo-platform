@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CoinHistory, planText, UsageMeters } from "@/components/coins/usage";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp } from "@/components/providers/app-provider";
@@ -25,12 +26,15 @@ import {
   type AdminUserPage,
 } from "@/lib/admin";
 import { ApiError } from "@/lib/client";
+import { signed, type AdminCoins, type AdminCoinsOverview, type AdminReferral } from "@/lib/coins";
+import { createId } from "@/lib/ids";
+import { coinsLabel, coinsText } from "@/locales/coins";
 import { formatDate, formatRelative } from "@/lib/format";
 import { fill } from "@/lib/voice";
 import type { AdminDictionary } from "@/locales/admin";
 
 type Key = keyof AdminDictionary;
-type Tab = "overview" | "users" | "audit";
+type Tab = "overview" | "users" | "coins" | "audit";
 type Screen = "loading" | "error" | "setup" | "login" | "panel";
 
 function label(a: AdminDictionary, key: string, fallback: string): string {
@@ -255,11 +259,13 @@ function useAdminData<T>(path: string, onExpired: () => void) {
 }
 
 function Panel({ onExpired }: { onExpired: () => void }) {
-  const a = useApp().t.admin;
+  const { t, locale } = useApp();
+  const a = t.admin;
   const [tab, setTab] = useState<Tab>("overview");
   const tabs: [Tab, string][] = [
     ["overview", a.tabOverview],
     ["users", a.tabUsers],
+    ["coins", coinsText[locale].adminTab],
     ["audit", a.tabAudit],
   ];
   return (
@@ -280,6 +286,7 @@ function Panel({ onExpired }: { onExpired: () => void }) {
       </div>
       {tab === "overview" ? <Overview onExpired={onExpired} /> : null}
       {tab === "users" ? <Users onExpired={onExpired} /> : null}
+      {tab === "coins" ? <CoinsOverview onExpired={onExpired} /> : null}
       {tab === "audit" ? <Audit onExpired={onExpired} /> : null}
     </>
   );
@@ -384,12 +391,14 @@ function Overview({ onExpired }: { onExpired: () => void }) {
 }
 
 function Badges({ user }: { user: AdminUser }) {
-  const a = useApp().t.admin;
+  const { t, locale } = useApp();
+  const a = t.admin;
   return (
     <span className="flex flex-wrap gap-1.5 text-xs font-medium">
       <span className={`rounded-full px-2.5 py-0.5 ${user.plan === "pro" ? "bg-accent text-accent-ink" : "border border-line text-muted"}`}>
         {user.plan === "pro" ? a.pro : a.free}
       </span>
+      <span className="rounded-full bg-accent-soft px-2.5 py-0.5">{fill(coinsText[locale].coins, { count: user.coins })}</span>
       {user.blocked ? <span className="rounded-full border border-current px-2.5 py-0.5 text-danger">{a.blocked}</span> : null}
     </span>
   );
@@ -593,6 +602,12 @@ function UserDetail({ id, onBack, onExpired }: { id: string; onBack: () => void;
             <UsageStats usage={data} recent={data.usage_30d} uploads={data.uploads} bytes={data.upload_bytes} />
           </div>
           <Breakdown content={data.content} activity={data.activity} unpriced={data.unpriced_calls} />
+          <UserCoins
+            key={data.plan}
+            id={id}
+            onExpired={onExpired}
+            onBalance={(coins) => replace({ ...data, coins })}
+          />
         </>
       ) : null}
     </div>
@@ -624,5 +639,182 @@ function Audit({ onExpired }: { onExpired: () => void }) {
         ))}
       </ul>
     </Section>
+  );
+}
+
+function Referrals({ items }: { items: AdminReferral[] }) {
+  const { locale } = useApp();
+  const c = coinsText[locale];
+  if (items.length === 0) return <p className="text-sm text-muted">{c.noReferrals}</p>;
+  return (
+    <ul className="grid gap-2 text-sm" aria-label={c.referrals}>
+      {items.map((item) => (
+        <li key={item.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-line pb-2 last:border-0">
+          <div className="min-w-0">
+            <p className="break-all">
+              {item.inviter_email} → {item.invitee_email}
+            </p>
+            <p className="text-xs text-muted">
+              {formatDate(item.created_at, locale)} · {item.source === "telegram" ? "Telegram" : "Web"} ·{" "}
+              {fill(c.days, { count: item.active_days })}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className={item.status === "rejected" ? "text-danger" : "font-medium"}>{coinsLabel(c, `s_${item.status}`, item.status)}</p>
+            {item.reject_reason ? <p className="text-xs text-muted">{coinsLabel(c, `j_${item.reject_reason}`, item.reject_reason)}</p> : null}
+            {item.rewarded_at ? <p className="text-xs text-muted">{formatDate(item.rewarded_at, locale)}</p> : null}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CoinsOverview({ onExpired }: { onExpired: () => void }) {
+  const { t, locale } = useApp();
+  const c = coinsText[locale];
+  const [selected, setSelected] = useState<string | null>(null);
+  const { data, failed, reload } = useAdminData<AdminCoinsOverview>("/coins", onExpired);
+  if (selected) {
+    return (
+      <UserDetail
+        id={selected}
+        onExpired={onExpired}
+        onBack={() => {
+          setSelected(null);
+          reload();
+        }}
+      />
+    );
+  }
+  if (failed) return <Failure onRetry={reload} />;
+  if (!data) return <LoadingState label={t.admin.loading} />;
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <Stat name={c.total} value={data.total_balance} />
+      <Section title={c.holders}>
+        {data.holders.length === 0 ? <p className="text-sm text-muted">{t.admin.noUsers}</p> : null}
+        <ul className="grid max-h-96 gap-1 overflow-y-auto text-sm">
+          {data.holders.map((holder) => (
+            <li key={holder.id}>
+              <button
+                type="button"
+                onClick={() => setSelected(holder.id)}
+                className="flex w-full justify-between gap-3 rounded-xl px-2 py-2 text-left hover:bg-accent-soft"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{holder.full_name}</span>
+                  <span className="block truncate text-xs text-muted">{holder.email}</span>
+                </span>
+                <span className="shrink-0 font-semibold">{holder.balance}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title={c.referrals}>
+        <Referrals items={data.referrals} />
+      </Section>
+    </div>
+  );
+}
+
+function UserCoins({ id, onExpired, onBalance }: { id: string; onExpired: () => void; onBalance: (coins: number) => void }) {
+  const { t, locale } = useApp();
+  const a = t.admin;
+  const c = coinsText[locale];
+  const path = `/users/${id}/coins`;
+  const { data, failed, reload, replace } = useAdminData<AdminCoins>(path, onExpired);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef<string | null>(null);
+  const value = Number(amount);
+  const valid = Number.isInteger(value) && value !== 0 && Math.abs(value) <= 10_000 && reason.trim().length >= 3;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!valid || busy) return;
+    const ok = await confirmAction({
+      title: c.adjust,
+      body: fill(c.adjustBody, { amount: signed(value), reason: reason.trim() }),
+      confirmLabel: c.apply,
+      cancelLabel: a.cancel,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    requestId.current ??= createId("adj");
+    try {
+      const next = await adminFetch<AdminCoins>(path, "POST", { request_id: requestId.current, amount: value, reason: reason.trim() });
+      requestId.current = null;
+      replace(next);
+      onBalance(next.balance);
+      setAmount("");
+      setReason("");
+      toast(a.saved);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onExpired();
+      else setError(err instanceof ApiError && err.code ? coinsLabel(c, `e_${err.code}`, a.failed) : a.failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (failed) return <Failure onRetry={reload} />;
+  if (!data) return <LoadingState label={a.loading} />;
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" data-testid="admin-coins">
+      <Section title={c.adminTab}>
+        <div className="grid grid-cols-2 gap-3">
+          <Fact name={c.balance} value={<span data-testid="admin-balance">{data.balance}</span>} />
+          <Fact name={c.plan} value={planText(c, data, locale)} />
+        </div>
+        <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+          <Field label={c.amount}>
+            <Input
+              type="number"
+              step={1}
+              min={-10000}
+              max={10000}
+              required
+              value={amount}
+              onChange={(e) => {
+                requestId.current = null;
+                setAmount(e.target.value);
+              }}
+            />
+          </Field>
+          <Field label={c.reason}>
+            <Input
+              required
+              minLength={3}
+              maxLength={300}
+              value={reason}
+              onChange={(e) => {
+                requestId.current = null;
+                setReason(e.target.value);
+              }}
+            />
+          </Field>
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <div>
+            <Button type="submit" disabled={!valid || busy}>
+              {c.adjust}
+            </Button>
+          </div>
+        </form>
+      </Section>
+      <Section title={c.usage}>
+        <UsageMeters usage={data.usage} />
+      </Section>
+      <Section title={c.ledger}>
+        <CoinHistory entries={data.history} />
+      </Section>
+      <Section title={c.referrals}>
+        <Referrals items={data.referrals} />
+      </Section>
+    </div>
   );
 }

@@ -35,6 +35,7 @@ export interface AdminUser extends AdminUsage {
   created_at: string;
   last_active_at: string | null;
   plan: "free" | "pro";
+  coins: number;
   blocked: boolean;
   notes: number;
   uploads: number;
