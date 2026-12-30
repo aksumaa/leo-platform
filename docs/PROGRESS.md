@@ -15,7 +15,7 @@ Updated 2026-12-30. PRs #13-#15 live. Coins and Pro limits on branch `cursor/coi
 ## Coins checklist
 - [x] Backend: migration `c4e9a1b7d260`, ledger, referrals, trial, server limits, bot `/coins` and `/invite`
 - [x] Frontend: `/coins` for web and Mini App, admin coins, UZ, RU, EN
-- [x] Browser check and full test suite
+- [x] Browser check and full test suite: 158 backend and 51 browser tests pass locally
 - [ ] User: Neon backup, then OK to merge
 
 ## Audit (main 9e91247)
