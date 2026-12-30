@@ -24,7 +24,7 @@ Updated 2026-12-30. #19 and #21 live; #22 approved for merge after backup `backu
 - [x] Migration `b5d1e7a3c948` after `c4e9a1b7d260` (single head): `rate_limit_events`, `reauth_proofs`, `users.sessions_revoked_at`
 - [x] Password reset over SMTP, change and set password, delete account; UZ, RU, EN
 - [x] Deletion claims identities first and leaves only keyed hashes in `reward_claims`
-- [x] Tests: re-registration gets no coins and no trial
+- [x] Tests: re-registration gets no coins and no trial; pre-launch migration test seeds with plain SQL
 - [ ] User: set SMTP env vars in Vercel if missing, redeploy, give an address for one test reset
 
 ## Audit (main 9e91247)
