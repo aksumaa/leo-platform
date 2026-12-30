@@ -4,6 +4,7 @@ import { UsageHint } from "@/components/coins/usage";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LoadMoreNotes } from "@/components/notes/load-more-notes";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
@@ -219,6 +220,7 @@ export default function LibraryDetailPage() {
         </div>
       )}
       {library.visibility === "selected" || library.visibility === "public" ? <MemberContributions libraryId={library.id} /> : null}
+      <LoadMoreNotes />
     </div>
   );
 }

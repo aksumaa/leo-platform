@@ -206,6 +206,9 @@ interface AppContextValue {
   login: (email: string, password: string, remember?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
   acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
+  hasMoreNotes: boolean;
+  loadMoreNotes: () => Promise<void>;
+  loadNote: (id: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null; purpose?: Purpose }) => Promise<void>;
   saveOnboarding: (patch: {
@@ -266,6 +269,28 @@ function authFailure(error: unknown): AuthFailure | null {
 const AppContext = createContext<AppContextValue | null>(null);
 const PREF_KEY = "leo.preferences";
 const REFOCUS_GAP_MS = 2000;
+const NOTE_PAGE_SIZE = 100;
+
+type NotePage = { items: ApiThought[]; total: number };
+
+function fetchNotePage(page: number, init: ApiRequestInit) {
+  return apiFetch<NotePage>(`/api/thoughts?page_size=${NOTE_PAGE_SIZE}&page=${page}`, init);
+}
+
+/** Load every page the user has opened so far. */
+async function fetchNotes(pages: number, init: ApiRequestInit): Promise<NotePage> {
+  const first = await fetchNotePage(1, init);
+  const count = Math.min(pages, Math.ceil(first.total / NOTE_PAGE_SIZE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, count - 1) }, (_, index) => fetchNotePage(index + 2, init)));
+  const rows = new Map<string, ApiThought>();
+  for (const item of [first, ...rest].flatMap((page) => page.items)) rows.set(item.id, item);
+  return { items: [...rows.values()], total: first.total };
+}
+
+function appendNotes(current: Note[], next: Note[]): Note[] {
+  const known = new Set(current.map((note) => note.id));
+  return [...current, ...next.filter((note) => !known.has(note.id))];
+}
 
 /** Keep unchanged rows identical so open pages do not rerun effects keyed on them. */
 function mergeRows<T extends { id: string }>(current: T[], next: T[]): T[] {
@@ -381,6 +406,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [miniApp, setMiniApp] = useState<MiniAppState | null>(null);
   const localeRef = useRef<Locale>("en");
   const loadGeneration = useRef(0);
+  const notePages = useRef(1);
+  const [hasMoreNotes, setHasMoreNotes] = useState(false);
 
   const applyLocale = useCallback((next: Locale) => {
     localeRef.current = next;
@@ -415,7 +442,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const generation = ++loadGeneration.current;
     const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows, prefs] = await Promise.all([
       apiFetch<ApiLibrary[]>("/api/libraries", LOCAL),
-      apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100", LOCAL),
+      fetchNotes(notePages.current, LOCAL),
       apiFetch<ApiVocab[]>("/api/vocabulary", LOCAL),
       apiFetch<ApiLearning[]>("/api/learning-items", LOCAL),
       apiFetch<ApiBook[]>("/api/books", LOCAL),
@@ -429,6 +456,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (generation !== loadGeneration.current) return;
     setLibraries(libraryRows.map(mapLibrary));
     setNotes(thoughtPage.items.map(mapNote));
+    setHasMoreNotes(notePages.current * NOTE_PAGE_SIZE < thoughtPage.total);
     setVocab(
       vocabRows.map((item) => ({
         id: item.id,
@@ -638,7 +666,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const before = latestRows.current;
       Promise.all([
         apiFetch<ApiLibrary[]>("/api/libraries", SILENT),
-        apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100", SILENT),
+        fetchNotes(notePages.current, SILENT),
         apiFetch<ApiDocument[]>("/api/documents", SILENT),
       ])
         .then(([libraryRows, thoughtPage, documentRows]) => {
@@ -646,6 +674,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // A local edit made during the request wins over this snapshot.
           setLibraries((current) => (current === before.libraries ? mergeRows(current, libraryRows.map(mapLibrary)) : current));
           setNotes((current) => (current === before.notes ? mergeRows(current, thoughtPage.items.map(mapNote)) : current));
+          if (latestRows.current.notes === before.notes) setHasMoreNotes(notePages.current * NOTE_PAGE_SIZE < thoughtPage.total);
           setDocuments((current) => (current === before.documents ? mergeRows(current, documentRows.map(mapDocument)) : current));
         })
         .catch(() => undefined);
@@ -732,6 +761,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fileUploadsEnabled,
     googleOAuthConfigured,
     reloadWorkspace,
+    hasMoreNotes,
+    loadMoreNotes: async () => {
+      const generation = loadGeneration.current;
+      const next = notePages.current + 1;
+      // Deleted notes shift later ones onto an earlier page.
+      const start = Math.min(next, Math.floor(notes.length / NOTE_PAGE_SIZE) + 1);
+      const pages = await Promise.all(Array.from({ length: next - start + 1 }, (_, index) => fetchNotePage(start + index, LOCAL)));
+      if (generation !== loadGeneration.current) return;
+      notePages.current = next;
+      setNotes((current) => appendNotes(current, pages.flatMap((page) => page.items).map(mapNote)));
+      setHasMoreNotes(next * NOTE_PAGE_SIZE < pages[pages.length - 1].total);
+    },
+    loadNote: async (id) => {
+      const generation = loadGeneration.current;
+      const row = mapNote(await apiFetch<ApiThought>(`/api/thoughts/${id}`, SILENT));
+      if (generation === loadGeneration.current && row.ownerId === user?.id) setNotes((current) => appendNotes(current, [row]));
+    },
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
     miniApp,
@@ -837,6 +883,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setLibraries([]);
       setNotes([]);
+      notePages.current = 1;
+      setHasMoreNotes(false);
       setVocab([]);
       setGoals([]);
       setBooks([]);
