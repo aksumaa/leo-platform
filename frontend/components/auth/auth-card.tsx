@@ -8,6 +8,7 @@ import { PublicHeader } from "@/components/layout/public-header";
 import { MiniAppSignIn } from "@/components/auth/mini-app-sign-in";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
+import { LegalLinks } from "@/components/legal/legal-links";
 import { useApp, type AuthFailure, type TokenResponse } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -419,6 +420,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
           {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
           {inMiniApp ? null : <Link href="/">{t.auth.backHome}</Link>}
         </div>
+        <LegalLinks newTab={!inMiniApp} />
         </>
         )}
       </div>

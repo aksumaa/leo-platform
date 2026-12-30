@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { PreferenceControls } from "@/components/layout/preference-controls";
+import { LegalLinks } from "@/components/legal/legal-links";
 import { useApp } from "@/components/providers/app-provider";
 import { AddCredentials } from "@/components/settings/add-credentials";
 import { PurposeSetting } from "@/components/settings/purpose-setting";
@@ -58,6 +59,7 @@ export default function SettingsPage() {
         <p>{t.app.settingsHelp}</p>
       </div>
       <AccountSecuritySettings />
+      <LegalLinks />
     </div>
   );
 }

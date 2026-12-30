@@ -20,6 +20,7 @@ import { SecondBrain } from "@/components/landing/second-brain";
 import { Rise, Section, SectionIntro, TiltCard } from "@/components/landing/section";
 import { ThoughtsStory } from "@/components/landing/thoughts-story";
 import { MobileMenu } from "@/components/layout/mobile-drawer";
+import { LegalLinks } from "@/components/legal/legal-links";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 
@@ -233,6 +234,7 @@ export function LandingPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-muted md:flex-row md:items-center md:justify-between">
           <Brand />
           <p>{t.landing.footer}</p>
+          <LegalLinks />
         </div>
       </footer>
     </div>
