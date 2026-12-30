@@ -39,7 +39,7 @@ Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
 Default OpenAI models: `AI_MODEL=gpt-6-luna` (sent with `reasoning_effort=none`), `TRANSCRIPTION_MODEL=gpt-transcribe`, `EMBEDDING_MODEL=text-embedding-3-small`.
 
-`ASSISTANT_DAILY_LIMIT` (default 50) and `TRANSCRIPTION_DAILY_LIMIT` (default 30) cap each user's daily AI use across the website and the Telegram bot.
+Plan limits in `app/services/usage.py` cap each user's daily AI use, transcriptions and storage across the website and the Telegram bot. See "Coins and Pro limits" in the root README.
 
 ## Tests
 
