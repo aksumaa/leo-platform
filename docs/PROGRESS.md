@@ -16,7 +16,7 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 - [x] Record new phase order
 - [x] Backend: migration, admin login with 2FA, usage metering, admin API
 - [x] Frontend: /admin in UZ, RU, EN
-- [ ] Setup docs
+- [x] Setup docs
 - [ ] Browser check and full test suite
 - [ ] Open PR
 
@@ -56,5 +56,5 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 - `whisper-1` rejects `uz`; OpenAI publishes no `uz` support for `gpt-transcribe`.
 
 ## Next
-Write the admin setup docs.
+Verify the admin panel in the browser and run the full suite.
 Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.

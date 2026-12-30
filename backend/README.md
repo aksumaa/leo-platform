@@ -33,6 +33,9 @@ Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 - `POST /api/thoughts/voice` saves a reviewed transcript with optional original audio
 - `GET /api/telegram/status`, `POST|DELETE /api/telegram/link` connect a Telegram account
 - `POST /api/telegram/webhook` receives Telegram updates when `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` are set
+- `GET /api/admin/status`, `POST /api/admin/login` (email, password, TOTP code), `POST /api/admin/logout`
+- `GET /api/admin/overview`, `GET /api/admin/users`, `GET /api/admin/users/{id}`, `GET /api/admin/audit` need an admin session
+- `PUT /api/admin/users/{id}/plan`, `PUT /api/admin/users/{id}/block` change a user's plan or access
 
 Default OpenAI models: `AI_MODEL=gpt-6-luna` (sent with `reasoning_effort=none`), `TRANSCRIPTION_MODEL=gpt-transcribe`, `EMBEDDING_MODEL=text-embedding-3-small`.
 
