@@ -152,3 +152,20 @@ for (const viewport of viewports) {
     });
   });
 }
+
+test("help section and coming soon pricing in every language", async ({ page }) => {
+  const copy = { en: ["How LEO helps", "Coming soon"], ru: ["Чем помогает LEO", "Скоро"], uz: ["LEO qanday yordam beradi", "Tez orada"] };
+  await page.goto("/");
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
+  await expect(page.locator('link[rel="icon"][href*="icon.png"]')).toHaveCount(1);
+  for (const [locale, [help, soon]] of Object.entries(copy)) {
+    await page.evaluate((value) => window.localStorage.setItem("leo.preferences", JSON.stringify({ theme: "light", locale: value })), locale);
+    await page.reload();
+    await expect(page.locator("#help h2")).toHaveText(help);
+    await expect(page.locator("#help li")).toHaveCount(4);
+    for (const plan of ["free", "pro"]) await expect(page.locator(`[data-plan="${plan}"]`)).toContainText(soon);
+  }
+  await page.locator('#pricing a[href="/signup"]').click();
+  await expect(page).toHaveURL(/\/signup/);
+  await expect(page.locator('img[src*="logo-mark"]').first()).toBeVisible();
+});

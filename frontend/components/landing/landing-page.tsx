@@ -8,6 +8,7 @@ import { AiStory } from "@/components/landing/ai-story";
 import { BookStory } from "@/components/landing/book-story";
 import { CinematicHero } from "@/components/landing/cinematic-hero";
 import { FinalCta } from "@/components/landing/final-cta";
+import { HelpSection, PricingSection } from "@/components/landing/help-and-pricing";
 import { KeepShowcase } from "@/components/landing/keep-showcase";
 import { KnowledgeGraph } from "@/components/landing/knowledge-graph";
 import { LanguageSwitcher } from "@/components/landing/language-switcher";
@@ -28,7 +29,7 @@ function Brand({ preload = false }: { preload?: boolean }) {
   return (
     <Link href="/" className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2" aria-label="LEO — Learn. Organize. Grow.">
       <Image
-        src="/leo-logo/logo-mark.png"
+        src="/leo-logo/logo-mark-sm.png"
         alt=""
         width={44}
         height={44}
@@ -149,6 +150,7 @@ export function LandingPage() {
 
       <main>
         <CinematicHero />
+        <HelpSection />
         <KeepShowcase />
 
         <Section id="ecosystem" split={false}>
@@ -179,28 +181,7 @@ export function LandingPage() {
         <KnowledgeGraph />
         <PrivacyStory />
 
-        <Section id="pricing" split={false}>
-          <SectionIntro title={t.landing.pricingTitle} body={t.landing.pricingBody} />
-          <div className="grid gap-4 md:grid-cols-2">
-            <Rise>
-              <TiltCard className="panel h-full p-6 sm:p-8">
-                <p className="text-sm text-muted">{t.landing.free}</p>
-                <p className="display mt-2 text-4xl text-ink">{t.landing.freePrice}</p>
-                <p className="mt-3 text-muted">{t.landing.freeBody}</p>
-                <Link href="/signup" className="mt-6 inline-block">
-                  <Button>{t.landing.primaryCta}</Button>
-                </Link>
-              </TiltCard>
-            </Rise>
-            <Rise delay={0.08}>
-              <TiltCard className="panel h-full p-6 sm:p-8">
-                <p className="text-sm text-muted">{t.landing.pro}</p>
-                <p className="display mt-2 text-4xl text-ink">{t.landing.proPrice}</p>
-                <p className="mt-3 text-muted">{t.landing.proBody}</p>
-              </TiltCard>
-            </Rise>
-          </div>
-        </Section>
+        <PricingSection />
 
         <Section id="faq" className="lg:items-start">
           <SectionIntro title={t.landing.faqTitle} body={t.landing.faqBody} />
