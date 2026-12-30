@@ -47,7 +47,7 @@ class User(TimestampMixin, Base):
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True, nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     avatar: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -433,6 +433,25 @@ class TelegramChat(TimestampMixin, Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     awaiting_question_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    default_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL", name="fk_telegram_chats_default_library_id"), nullable=True
+    )
+    shelf_thought_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("thoughts.id", ondelete="SET NULL", name="fk_telegram_chats_shelf_thought_id"), nullable=True
+    )
+    shelf_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramShelfMove(Base):
+    """The last bot move of a note, kept so it can be undone."""
+
+    __tablename__ = "telegram_shelf_moves"
+
+    thought_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), primary_key=True)
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    previous_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class TelegramLinkCode(Base):

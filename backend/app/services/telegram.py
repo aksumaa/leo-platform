@@ -1,6 +1,11 @@
 """Minimal Telegram Bot API client. The bot token never appears in logs or errors."""
 
+import hashlib
+import hmac
+import json
 import logging
+import time
+from urllib.parse import parse_qsl
 
 import httpx
 
@@ -16,6 +21,50 @@ for _name in ("httpx", "httpcore"):
 
 class TelegramError(RuntimeError):
     pass
+
+
+INIT_DATA_MAX_AGE = 24 * 60 * 60
+INIT_DATA_CLOCK_SKEW = 5 * 60
+
+
+class InitDataError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def verify_init_data(init_data: str) -> dict:
+    """Return the Telegram user from Mini App initData after checking its signature and age."""
+    token = get_settings().bot_token
+    if not token or not init_data:
+        raise InitDataError("invalid_init_data")
+    try:
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=32)
+    except ValueError:
+        raise InitDataError("invalid_init_data") from None
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise InitDataError("invalid_init_data")
+    supplied = fields.pop("hash", "")
+    check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise InitDataError("invalid_init_data")
+    try:
+        auth_date = int(fields.get("auth_date", ""))
+        user = json.loads(fields.get("user", ""))
+    except ValueError:
+        raise InitDataError("invalid_init_data") from None
+    age = time.time() - auth_date
+    if age < -INIT_DATA_CLOCK_SKEW:
+        raise InitDataError("invalid_init_data")
+    if age > INIT_DATA_MAX_AGE:
+        raise InitDataError("expired_init_data")
+    user_id = user.get("id") if isinstance(user, dict) else None
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or not 0 < user_id < 2**63 or user.get("is_bot"):
+        raise InitDataError("invalid_init_data")
+    return user
 
 
 def call(method: str, payload: dict | None = None, *, timeout: float = 15) -> dict | list | bool:

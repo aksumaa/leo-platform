@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -15,6 +16,7 @@ from app.core.security import (
 from app.deps import get_current_user
 from app.models import DashboardPreference, Library, RefreshToken, User
 from app.schemas import (
+    CredentialsRequest,
     ForgotPasswordRequest,
     LoginRequest,
     OnboardingCompleteRequest,
@@ -70,6 +72,13 @@ def _ensure_dashboard(db: Session, user: User) -> None:
         )
 
 
+def _add_user(db: Session, user: User) -> None:
+    db.add(user)
+    db.flush()
+    db.add(Library(user_id=user.id, name="Inbox", description="Unsorted captures", icon="inbox", kind="inbox"))
+    _ensure_dashboard(db, user)
+
+
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenResponse:
     email = payload.email.lower()
@@ -82,18 +91,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         onboarding_step=1,
         onboarding_preferences={},
     )
-    db.add(user)
-    db.flush()
-    db.add(
-        Library(
-            user_id=user.id,
-            name="Inbox",
-            description="Unsorted captures",
-            icon="inbox",
-            kind="inbox",
-        )
-    )
-    _ensure_dashboard(db, user)
+    _add_user(db, user)
     db.commit()
     db.refresh(user)
     return _issue_tokens(db, user)
@@ -165,6 +163,29 @@ def update_me(payload: UserUpdate, db: Session = Depends(get_db), user: User = D
     for key, value in data.items():
         setattr(user, key, value)
     db.commit()
+    db.refresh(user)
+    return user_out(user)
+
+
+@router.post("/credentials", response_model=UserOut)
+def add_credentials(
+    payload: CredentialsRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> UserOut:
+    """Give a Telegram-only account an email and password for web sign-in."""
+    user = db.query(User).filter(User.id == user.id).with_for_update().populate_existing().one()
+    if user.email and user.password_hash:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This account already has an email and password")
+    email = payload.email.lower()
+    taken = db.query(User).filter(User.email == email, User.id != user.id).one_or_none()
+    if taken is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
+    user.email = email
+    user.password_hash = hash_password(payload.password)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists") from None
     db.refresh(user)
     return user_out(user)
 
