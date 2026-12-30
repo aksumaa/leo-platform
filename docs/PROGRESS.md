@@ -1,11 +1,11 @@
 # LEO progress
 
-Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
+Updated 2026-12-30. PRs #13 and #14 merged into main; PR #15 approved for merge.
 
 ## Phases (current order)
 - [x] 0 Audit (reused earlier audits, filled gaps)
-- [x] 1 Model migration: code in PR #14; production switch pending (user sets env)
-- [x] 5 Admin panel (chosen by the user to come next): code in review; user must merge and set ADMIN_* env
+- [x] 1 Model migration: merged in PR #14; production switch pending (user sets env)
+- [x] 5 Admin panel (chosen by the user to come next): PR #15 approved for merge; ADMIN_* env set in Vercel
 - [ ] Coins (the phase after the admin panel)
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
@@ -32,7 +32,7 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 | Password change, delete account | missing | No routes in `backend/app/api/auth.py` |
 | Password reset | broken | Both reset routes always return 503 |
 | Landing | partial | FAQ and pricing exist; no privacy or terms pages |
-| Admin, 2FA, plans | missing on main | Built in the admin panel branch; no payments |
+| Admin, 2FA, plans | done in PR #15 | No payments; Pro is a label only |
 | Limits | partial | Daily AI limits; none on user login or studio AI |
 | Monitoring, backup | partial | No error monitoring; `ops/backup/` is for VPS only, no tested restore |
 
@@ -52,9 +52,9 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 ## Corrections to the plan
 - Order changed by the user: admin panel (5) now, then coins. Coins were only a roadmap item.
 - `docs/LEO_final_biznes_reja.docx` is absent from the repo; it is only in the project uploads.
-- `gpt-4o-mini` also shuts down 2027-01-14. Deploy PR #14, then set `AI_MODEL` and `TRANSCRIPTION_MODEL`.
+- `gpt-4o-mini` also shuts down 2027-01-14. PR #14 is deployed; set `AI_MODEL` and `TRANSCRIPTION_MODEL`.
 - `whisper-1` rejects `uz`; OpenAI publishes no `uz` support for `gpt-transcribe`.
 
 ## Next
-Wait for OK on the admin panel, then start coins.
-Blocked: Live admin and AI checks wait for merge and the Vercel env changes.
+Finish live checks, then wait for OK before starting coins.
+Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.
