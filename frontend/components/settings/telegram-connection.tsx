@@ -5,6 +5,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { apiFetch, inlineError } from "@/lib/client";
+import { isTelegramMiniApp, openTelegramDeepLink } from "@/lib/telegram";
 
 interface TelegramStatus {
   configured: boolean;
@@ -67,13 +68,21 @@ export function TelegramConnection() {
   async function connect() {
     setBusy(true);
     setError(null);
-    // Open the tab during the click so the browser does not block it.
-    const tab = window.open("", "_blank");
+    const inMiniApp = isTelegramMiniApp();
+    // Open the tab during the click in regular browsers so popups are not blocked;
+    // inside Telegram Mini App WebView, window.open fails so use openTelegramLink instead.
+    const tab = inMiniApp ? null : window.open("", "_blank");
     if (tab) tab.opener = null;
     try {
       const created = await apiFetch<TelegramLink>("/api/telegram/link", { method: "POST", timeoutHandling: "local" });
       setLink(created);
-      if (tab) tab.location.href = created.url;
+      if (inMiniApp) {
+        if (!openTelegramDeepLink(created.url)) {
+          window.location.href = created.url;
+        }
+      } else if (tab) {
+        tab.location.href = created.url;
+      }
     } catch (err) {
       tab?.close();
       setError(inlineError(err, t.telegram.failed) ?? t.telegram.failed);
@@ -121,7 +130,17 @@ export function TelegramConnection() {
           {link ? (
             <Notice>
               {t.telegram.pending}{" "}
-              <a href={link.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-accent underline"
+                onClick={(event) => {
+                  if (isTelegramMiniApp() && openTelegramDeepLink(link.url)) {
+                    event.preventDefault();
+                  }
+                }}
+              >
                 {t.telegram.open}
               </a>
             </Notice>

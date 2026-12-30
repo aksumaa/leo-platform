@@ -1,7 +1,7 @@
 """telegram-only accounts and bot shelves
 
 Revision ID: a8e4f2c6b913
-Revises: f6c1d8b4a392
+Revises: a8d3e5f10c27
 Create Date: 2026-12-27 17:30:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "a8e4f2c6b913"
-down_revision: Union[str, Sequence[str], None] = "f6c1d8b4a392"
+down_revision: Union[str, Sequence[str], None] = "a8d3e5f10c27"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

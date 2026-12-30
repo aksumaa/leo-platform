@@ -23,50 +23,6 @@ class TelegramError(RuntimeError):
     pass
 
 
-INIT_DATA_MAX_AGE = 24 * 60 * 60
-INIT_DATA_CLOCK_SKEW = 5 * 60
-
-
-class InitDataError(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-def verify_init_data(init_data: str) -> dict:
-    """Return the Telegram user from Mini App initData after checking its signature and age."""
-    token = get_settings().bot_token
-    if not token or not init_data:
-        raise InitDataError("invalid_init_data")
-    try:
-        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=32)
-    except ValueError:
-        raise InitDataError("invalid_init_data") from None
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise InitDataError("invalid_init_data")
-    supplied = fields.pop("hash", "")
-    check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
-    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
-    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(supplied.encode(), expected.encode()):
-        raise InitDataError("invalid_init_data")
-    try:
-        auth_date = int(fields.get("auth_date", ""))
-        user = json.loads(fields.get("user", ""))
-    except ValueError:
-        raise InitDataError("invalid_init_data") from None
-    age = time.time() - auth_date
-    if age < -INIT_DATA_CLOCK_SKEW:
-        raise InitDataError("invalid_init_data")
-    if age > INIT_DATA_MAX_AGE:
-        raise InitDataError("expired_init_data")
-    user_id = user.get("id") if isinstance(user, dict) else None
-    if not isinstance(user_id, int) or isinstance(user_id, bool) or not 0 < user_id < 2**63 or user.get("is_bot"):
-        raise InitDataError("invalid_init_data")
-    return user
-
-
 def call(method: str, payload: dict | None = None, *, timeout: float = 15) -> dict | list | bool:
     settings = get_settings()
     if not settings.bot_token:
@@ -148,3 +104,53 @@ def register_webhook() -> None:
         if language != "en":
             payload["language_code"] = language
         call("setMyCommands", payload)
+
+
+def verify_init_data(init_data: str, bot_token: str, *, max_age_seconds: int = 86400) -> dict:
+    """Verify Telegram Mini App initData signature and freshness, returning the parsed user dict."""
+    if not bot_token or not init_data:
+        raise ValueError("Missing Telegram initData")
+    pairs = parse_qsl(init_data, keep_blank_values=True)
+    if not pairs:
+        raise ValueError("Empty Telegram initData")
+
+    received_hash = ""
+    data_pairs: list[tuple[str, str]] = []
+    values: dict[str, str] = {}
+    for key, value in pairs:
+        if key == "hash":
+            received_hash = value
+        else:
+            data_pairs.append((key, value))
+            values[key] = value
+
+    if not received_hash:
+        raise ValueError("Missing initData hash")
+
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(data_pairs, key=lambda item: item[0]))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    expected_hash = hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_hash, received_hash.lower()):
+        raise ValueError("Invalid initData signature")
+
+    try:
+        auth_date = int(values.get("auth_date", ""))
+    except ValueError as exc:
+        raise ValueError("Invalid auth_date") from exc
+    now = int(time.time())
+    if auth_date > now + 60 or now - auth_date > max_age_seconds:
+        raise ValueError("Expired initData")
+
+    raw_user = values.get("user")
+    if not raw_user:
+        raise ValueError("Missing user in initData")
+    try:
+        tg_user = json.loads(raw_user)
+    except ValueError as exc:
+        raise ValueError("Invalid user JSON in initData") from exc
+    if not isinstance(tg_user, dict):
+        raise ValueError("Invalid user payload")
+    tg_id = tg_user.get("id")
+    if not isinstance(tg_id, int) or isinstance(tg_id, bool) or tg_id <= 0:
+        raise ValueError("Invalid Telegram user id")
+    return tg_user

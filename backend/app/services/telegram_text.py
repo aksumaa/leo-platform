@@ -71,6 +71,7 @@ TEXTS = {
         "voice_saved": "Ovozli xabar yozuv sifatida saqlandi ✅",
         "unsupported": "Matn yoki ovozli xabar yuboring. Buyruqlar uchun /help ni bosing.",
         "error": "Xatolik yuz berdi. Keyinroq urinib ko'ring.",
+        "blocked": "Hisobingiz bloklangan.",
     },
     "ru": {
         "start": (
@@ -120,6 +121,7 @@ TEXTS = {
         "voice_saved": "Голосовое сообщение сохранено как заметка ✅",
         "unsupported": "Отправьте текст или голосовое сообщение. Список команд: /help.",
         "error": "Произошла ошибка. Попробуйте позже.",
+        "blocked": "Ваш аккаунт заблокирован.",
     },
     "en": {
         "start": (
@@ -169,6 +171,7 @@ TEXTS = {
         "voice_saved": "Voice message saved as a note ✅",
         "unsupported": "Send text or a voice message. Use /help to see the commands.",
         "error": "Something went wrong. Try again later.",
+        "blocked": "Your account has been blocked.",
     },
 }
 
