@@ -262,7 +262,10 @@ test("bottom tabs and shelves work on a phone", async ({ page, request }) => {
   await expect(main.getByText("Shelved from phone").filter({ visible: true }).first()).toBeVisible();
 
   await tabs.getByRole("link", { name: "Shelves" }).click();
-  await main.getByRole("link", { name: /Work/ }).click();
+  // The note card on /thoughts also matches /Work/ and stays hidden in the DOM after navigation.
+  await expect(page).toHaveURL(/\/libraries$/);
+  await expect(main.getByRole("heading", { level: 1, name: "My Libraries" })).toBeVisible();
+  await main.getByRole("link", { name: /Work/ }).and(main.locator(`a[href="/libraries/${work.id}"]`)).click();
   await expect(page).toHaveURL(new RegExp(`/libraries/${work.id}$`));
   await expectFits(page, "library");
 
