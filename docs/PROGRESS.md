@@ -4,7 +4,7 @@ Updated 2026-12-30. Branch `cursor/openai-model-migration-a7a8`.
 
 ## Phases
 - [x] 0 Audit (reused earlier audits, filled gaps)
-- [ ] 1 Urgent model migration (in progress)
+- [x] 1 Urgent model migration: code ready in PR; production switch pending
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
 - [ ] 4 Landing, pricing "Coming soon", draft privacy and terms, logo
@@ -16,8 +16,8 @@ Updated 2026-12-30. Branch `cursor/openai-model-migration-a7a8`.
 - [x] Verified OpenAI deprecations, migration quickstart, transcription guide
 - [x] Defaults `gpt-6-luna` (`reasoning_effort=none`), `gpt-transcribe` (`languages[]`); keep `text-embedding-3-small`
 - [x] Live on old models: Uzbek chat and embedding pass; `uz` transcription rejected (400 unsupported_language)
-- [ ] Full test suite
-- [ ] Open PR
+- [x] pytest 127, tsc, build, Playwright 44 pass; lint has 2 old errors (fixed in PR #13)
+- [x] PR opened on this branch; not merged
 
 ## Audit (main 9e91247)
 | Item | Status | Evidence |
@@ -55,5 +55,5 @@ Updated 2026-12-30. Branch `cursor/openai-model-migration-a7a8`.
 - Two test accounts are already approved. A simple quiz exists in `/learning`; backups exist for VPS.
 
 ## Next
-Finish the full suite and open the PR.
+User merges the PR, sets `AI_MODEL=gpt-6-luna` and `TRANSCRIPTION_MODEL=gpt-transcribe` in Vercel, redeploys, and tests Uzbek chat and voice. Start Phase 2 only after OK.
 Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` need the Vercel env change; no local API key.
