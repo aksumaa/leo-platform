@@ -66,7 +66,7 @@ test("connect and disconnect Telegram from Settings", async ({ page, request, co
   const notes = await (await request.get(`${apiURL}/api/thoughts`, { headers })).json();
   expect(notes.items.map((item: { content: string }) => item.content)).toContain("Note from Telegram");
   const messages = (await (await request.get(`${stubURL}/telegram/messages`)).json()) as Array<{ chat_id: number; text: string }>;
-  expect(messages.filter((message) => message.chat_id === chat).at(-1)?.text).toBe("Note saved ✅");
+  expect(messages.filter((message) => message.chat_id === chat).at(-1)?.text).toBe("Note saved ✅\nChoose a shelf, or leave it in Inbox.");
 
   await page.reload();
   await expect(panel.getByText("Telegram is connected.")).toBeVisible();
@@ -82,7 +82,7 @@ test("Settings handles Telegram being unavailable or failing", async ({ page, re
   await page.goto("/settings");
   const panel = page.getByTestId("telegram-connection");
   await panel.getByRole("button", { name: "Telegramni ulash" }).click();
-  await expect(panel.getByRole("alert")).toHaveText("Telegram could not be reached");
+  await expect(panel.getByRole("alert")).toHaveText("Telegram bilan bog‘lanib bo‘lmadi. Keyinroq urinib ko‘ring.");
   await expect.poll(() => context.pages().length).toBe(1);
 
   await page.route("**/api/telegram/status", (route) =>
@@ -136,7 +136,10 @@ test("Mini App uses openTelegramLink and logs in via verified initData", async (
       `,
     });
   });
-  // Unlinked Telegram user falls back to normal session; Settings Connect uses openTelegramLink without window.open.
+  // With a backend that lacks one-tap linking, Settings Connect uses openTelegramLink without window.open.
+  await page.route("**/api/telegram/webapp/link", (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "Not Found" }) }),
+  );
   await page.route("**/api/auth/telegram", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "Not linked" }) }),
   );

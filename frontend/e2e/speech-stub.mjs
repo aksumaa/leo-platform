@@ -45,7 +45,7 @@ http
         const method = req.url.split("/").pop();
         const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
         if (method === "getMe") return json(res, 200, { ok: true, result: { username: "leo_e2e_bot" } });
-        if (method === "sendMessage") telegramMessages.push(body);
+        if (method === "sendMessage" || method === "editMessageText") telegramMessages.push(body);
         return json(res, 200, { ok: true, result: true });
       }
       if (req.url === "/telegram/messages") return json(res, 200, telegramMessages);

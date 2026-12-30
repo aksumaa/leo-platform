@@ -300,7 +300,7 @@ def set_block(user_id: UUID, payload: BlockChange, db: Session = Depends(get_db)
 @router.get("/audit", dependencies=[Depends(require_admin)])
 def audit_log(db: Session = Depends(get_db)) -> dict:
     rows = db.execute(
-        select(AdminAuditLog, User.email)
+        select(AdminAuditLog, func.coalesce(User.email, User.full_name))
         .outerjoin(User, User.id == AdminAuditLog.target_user_id)
         .order_by(AdminAuditLog.created_at.desc())
         .limit(100)
