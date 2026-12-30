@@ -1,13 +1,13 @@
 # LEO progress
 
-Updated 2026-12-30. Approved merge order: #19, #21, #22. Backup `backup-before-coins` taken.
+Updated 2026-12-30. #19 live; #21 approved for merge after backup `backup-before-coins`; #22 next.
 
 ## Phases (current order)
 - [x] 0 Audit (reused earlier audits, filled gaps)
 - [x] 1 Model migration: merged in PR #14; production switch pending (user sets env)
 - [x] 5 Admin panel (chosen by the user to come next): merged in PR #15; live /admin is configured
 - [x] Telegram shelves and Mini App login: PR #19, migration `a8e4f2c6b913`
-- [ ] Coins and Pro limits: PR #21 approved, merges after #19 is live
+- [x] Coins and Pro limits: PR #21
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
 - [ ] 4 Landing, pricing "Coming soon", draft privacy and terms, logo
@@ -17,7 +17,7 @@ Updated 2026-12-30. Approved merge order: #19, #21, #22. Backup `backup-before-c
 - [x] Backend: migration `c4e9a1b7d260` after `a8e4f2c6b913`, ledger, referrals, trial, limits, bot commands
 - [x] Frontend: `/coins` for web and Mini App, admin coins, UZ, RU, EN
 - [x] No second trial or bonus on re-registration; HMAC claims keyed from `JWT_SECRET`; later identities claimed at once
-- [ ] Full pre-merge run and merge after #19 is live
+- [x] #19 live; #21 synced with main, single Alembic head `c4e9a1b7d260`
 
 ## Audit (main 9e91247)
 | Item | Status | Evidence |
@@ -56,5 +56,5 @@ Updated 2026-12-30. Approved merge order: #19, #21, #22. Backup `backup-before-c
 - `whisper-1` rejects `uz`; OpenAI publishes no `uz` support for `gpt-transcribe`.
 
 ## Next
-Once #19 is live: full test run, merge #21, live checks. Then #22.
+Merge #22 (account security): chain its migration after `c4e9a1b7d260` and call `coins.claim_identities` before deletion.
 Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.
