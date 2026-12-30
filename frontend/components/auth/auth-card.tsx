@@ -306,10 +306,15 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             </>
           ) : null}
           {mode === "login" ? (
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-              {t.auth.remember}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                {t.auth.remember}
+              </label>
+              <Link href="/forgot-password" className="text-accent hover:underline">
+                {t.auth.forgot}
+              </Link>
+            </div>
           ) : null}
           {error ?? googleQueryError ? <p className="text-sm text-danger">{error ?? googleQueryError}</p> : null}
           {failure ? (

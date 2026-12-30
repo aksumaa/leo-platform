@@ -20,6 +20,8 @@ Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 ## Main endpoints
 
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` reset a password by email
+- `GET /api/account/security`, `POST /api/account/password/change`, `POST /api/account/password/set`, `POST /api/account/reauth/code`, `POST /api/account/reauth/google`, `GET /api/account/deletion`, `POST /api/account/delete`
 - `GET|POST /api/thoughts`, `GET|PUT|DELETE /api/thoughts/{id}`
 - `GET|POST /api/libraries`, `GET|PUT|DELETE /api/libraries/{id}`
 - `POST /api/materials/move`

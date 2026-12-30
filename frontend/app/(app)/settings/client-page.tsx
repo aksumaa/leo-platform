@@ -6,6 +6,7 @@ import { useApp } from "@/components/providers/app-provider";
 import { PurposeSetting } from "@/components/settings/purpose-setting";
 import { TelegramConnection } from "@/components/settings/telegram-connection";
 import { inlineError } from "@/lib/client";
+import { AccountSecuritySettings } from "@/components/settings/account-security";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
@@ -54,6 +55,7 @@ export default function SettingsPage() {
         <p>{t.app.localMode}</p>
         <p>{t.app.settingsHelp}</p>
       </div>
+      <AccountSecuritySettings />
     </div>
   );
 }
