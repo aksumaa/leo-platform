@@ -1,7 +1,10 @@
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import boto3
+from botocore.exceptions import ClientError
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import get_settings
@@ -88,3 +91,25 @@ def delete_bytes(storage_key: str) -> None:
     path = Path(settings.storage_dir) / storage_key
     if path.exists():
         path.unlink()
+
+
+def delete_user_files(user_id: UUID, storage_keys: list[str]) -> None:
+    """Remove every file stored for one user, including files no document points at."""
+    settings = get_settings()
+    prefix = f"{user_id}/"
+    if settings.storage_backend == "s3":
+        client = _s3()
+        keys = set(storage_keys)
+        try:
+            for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.s3_bucket, Prefix=prefix):
+                keys.update(item["Key"] for item in page.get("Contents", []))
+        except ClientError:
+            pass  # Credentials may not allow listing; known files are still removed.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda key: client.delete_object(Bucket=settings.s3_bucket, Key=key), sorted(keys)))
+        return
+    for key in storage_keys:
+        delete_bytes(key)
+    folder = Path(settings.storage_dir) / str(user_id)
+    if folder.is_dir():
+        shutil.rmtree(folder)

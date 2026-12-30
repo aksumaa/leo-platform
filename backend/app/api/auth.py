@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 from sqlalchemy.exc import IntegrityError
@@ -247,13 +247,22 @@ def complete_onboarding(
 
 
 @router.post("/forgot-password")
-def forgot_password(_payload: ForgotPasswordRequest) -> dict:
-    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Response:
+    from app.api import account
+
+    return account.forgot_password(payload.email, payload.language, request, background, db)
 
 
 @router.post("/reset-password")
-def reset_password(_payload: ResetPasswordRequest) -> dict:
-    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
+def reset_password(payload: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)) -> Response:
+    from app.api import account
+
+    return account.reset_password(payload, request, db)
 
 
 OAUTH_STATE_COOKIE = "leo_google_state"
@@ -324,6 +333,11 @@ def google_callback(
     error: str | None = None,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
+    from app.api.account import finish_google
+
+    reauth = finish_google(request, db, code, state, error)
+    if reauth is not None:
+        return reauth
     cfg = get_settings()
     if not cfg.google_oauth_configured or not cfg.google_redirect_uri:
         resp = _login_redirect(cfg, google_error="unavailable")

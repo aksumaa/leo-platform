@@ -104,6 +104,7 @@ class UserUpdate(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
+    language: Literal["en", "ru", "uz"] | None = None
 
 
 class ResetPasswordRequest(BaseModel):

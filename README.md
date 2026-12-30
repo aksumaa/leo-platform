@@ -6,7 +6,7 @@ Private-first personal knowledge, learning, and creation platform.
 
 The Next.js app in `frontend/` is connected to the FastAPI backend in `backend/`. Accounts, thoughts, libraries, collections, documents, books, vocabulary, and learning items persist in PostgreSQL.
 
-The assistant retrieves a user's saved materials and shows those sources. Generated answers, provider embeddings, and cloud speech-to-text run only when the matching API keys are set. Without those keys, LEO returns retrieved notes and does not invent a reply. Browser speech recognition can fill a transcript when the browser supports it. Google OAuth and Telegram are prepared but not live. Password reset works in development without SMTP; production email needs SMTP settings.
+The assistant retrieves a user's saved materials and shows those sources. Generated answers, provider embeddings, and cloud speech-to-text run only when the matching API keys are set. Without those keys, LEO returns retrieved notes and does not invent a reply. Browser speech recognition can fill a transcript when the browser supports it. Google OAuth and Telegram are prepared but not live. Password reset by email works when SMTP is configured.
 
 ## Local run without Docker
 
@@ -73,6 +73,16 @@ On Vercel, the backend service runs `python -m app.core.migrate` during the depl
 Preview deployments skip migrations so they cannot change a shared production database. To migrate a separate preview database, set `MIGRATE_ON_PREVIEW=true` and a preview `DATABASE_URL_UNPOOLED`.
 
 Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
+
+## Password reset and account security
+
+Set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`, then redeploy. For Gmail use `smtp.gmail.com`, port 587, the Gmail address as username and sender, and a Google app password. Port 465 uses implicit TLS. Reset links point at `APP_PUBLIC_URL`, which defaults to the production domain on Vercel. Without SMTP, `/api/auth/forgot-password` returns 503.
+
+- Reset links are single use, stored hashed in `password_reset_tokens`, and expire after 30 minutes. A reset ends every session.
+- Limits: 3 reset requests per email and 10 per IP each hour, and 300 reset emails per day. Attempts are counted in the `rate_limit_events` table under keyed hashes.
+- Settings lets users change their password, which signs out other devices. Accounts without a password confirm with Google or a one-time code first.
+- Deleting an account needs the same confirmation, warns about shared libraries, and removes stored files. Telegram-only accounts confirm with a code from the bot.
+- Deletion also clears the account's rate-limit entries, Telegram chat state, pending bot invites, its id in an inviter's ledger key, and references to its content in other users' recent views and AI sources. Only the keyed hashes in `reward_claims` remain.
 
 ## Telegram bot
 

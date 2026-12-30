@@ -521,14 +521,26 @@ def test_prelaunch_users_keep_trial_and_get_keyed_claims(monkeypatch):
     try:
         upgrade("a8e4f2c6b913")
         chat = chat_id()
-        with Session(scoped) as session:
-            users = [User(email="old@gmail.com", full_name="A", telegram_id=chat),
-                     User(email="o.ld@gmail.com", full_name="B"), User(email=None, full_name="C", telegram_id=chat + 1)]
-            session.add_all(users)
-            session.flush()
-            session.add(UserAuthAccount(user_id=users[0].id, provider="google", provider_user_id="g1"))
-            ids = [u.id for u in users]
-            session.commit()
+        # Plain SQL, because the ORM models include columns that later migrations add.
+        ids = [uuid.uuid4() for _ in range(3)]
+        with scoped.begin() as connection:
+            for user_id, (email, name, telegram_id) in zip(
+                ids, [("old@gmail.com", "A", chat), ("o.ld@gmail.com", "B", None), (None, "C", chat + 1)]
+            ):
+                connection.execute(
+                    text(
+                        "INSERT INTO users (id, email, full_name, telegram_id, preferred_language, theme, "
+                        "onboarding_complete) VALUES (:id, :email, :name, :telegram_id, 'en', 'light', false)"
+                    ),
+                    {"id": user_id, "email": email, "name": name, "telegram_id": telegram_id},
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO user_auth_accounts (id, user_id, provider, provider_user_id) "
+                    "VALUES (:id, :user_id, 'google', 'g1')"
+                ),
+                {"id": uuid.uuid4(), "user_id": ids[0]},
+            )
         upgrade("head")
         monkeypatch.setattr(get_settings(), "jwt_secret", secret)
         with Session(scoped) as session:

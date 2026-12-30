@@ -93,7 +93,7 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `ADMIN_PASSWORD` | Yes (for admin) | Unique password, at least 16 characters |
 | `ADMIN_TOTP_SECRET` | Yes (for admin) | Base32 TOTP secret; setup steps in `README.md` |
 
-### SMTP (Optional, for future password reset)
+### SMTP (Optional, for password reset)
 | Variable | Required | Value / Notes |
 | --- | --- | --- |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | No | Leave empty if not configured yet |
