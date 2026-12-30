@@ -1,6 +1,6 @@
 # LEO progress
 
-Updated 2026-12-31. Work stopped at the user's request. Alembic head `b5d1e7a3c948`.
+Updated 2026-12-31. Work paused at the user's request. Alembic head `b5d1e7a3c948`.
 
 ## Done and live
 - [x] #14 model code, #15 admin, #19 bot shelves + Mini App, #21 coins and Pro limits
