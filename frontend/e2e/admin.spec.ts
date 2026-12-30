@@ -45,12 +45,19 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await request.post(`${apiURL}/api/auth/onboarding/complete`, { headers, data: { preferred_language: "en", libraries: ["Work"] } });
   const { referral_code: code } = await (await request.get(`${apiURL}/api/coins`, { headers })).json();
   const friend = `friend-${Date.now()}@example.com`;
-  await request.post(`${apiURL}/api/auth/register`, {
+  const invited = await request.post(`${apiURL}/api/auth/register`, {
     headers: { "X-Referral-Code": code },
     data: { email: friend, password, full_name: "Friend" },
   });
   await request.post(`${apiURL}/api/thoughts`, { headers, data: { title: "Private title", content: "Private body" } });
   await request.get(`${apiURL}/api/search?q=private`, { headers });
+  const shelf = await (await request.post(`${apiURL}/api/libraries`, { headers, data: { name: "Reported shelf", visibility: "public", confirm_public: true } })).json();
+  const reason = `Spam ${Date.now()}`;
+  const reported = await request.post(`${apiURL}/api/libraries/${shelf.id}/report`, {
+    headers: { Authorization: `Bearer ${(await invited.json()).access_token}` },
+    data: { reason },
+  });
+  expect(reported.status()).toBe(201);
 
   await page.goto("/admin");
   await signIn(page, "wrong-password-value", "000000");
@@ -66,6 +73,14 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await expect(page.getByText("Active in 7 days")).toBeVisible();
   await expect(page.getByText("Feature usage")).toBeVisible();
   await page.reload();
+  await page.getByRole("tab", { name: "Reports" }).click();
+  const report = page.getByRole("listitem").filter({ hasText: reason });
+  await expect(report).toContainText("Reported shelf");
+  await expect(report).toContainText(friend);
+  await report.getByRole("button", { name: email }).click();
+  await expect(page.getByRole("heading", { name: "Managed User" })).toBeVisible();
+  await page.getByRole("button", { name: /Back to users/ }).click();
+  await expect(report).toBeVisible();
   await usersTab.click();
 
   await page.getByLabel("Search by email or name").fill("nobody-matches-this");

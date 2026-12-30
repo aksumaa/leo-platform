@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
 from app.models import (
@@ -21,6 +21,7 @@ from app.models import (
     KnowledgeLink,
     LearningItem,
     Library,
+    LibraryReport,
     RefreshToken,
     Thought,
     UsageEvent,
@@ -323,4 +324,45 @@ def audit_log(db: Session = Depends(get_db)) -> dict:
             {"id": entry.id, "action": entry.action, "target_email": email, "created_at": entry.created_at}
             for entry, email in rows
         ]
+    }
+
+
+@router.get("/reports", dependencies=[Depends(require_admin)])
+def list_reports(page: int = Query(1, ge=1, le=100000), db: Session = Depends(get_db)) -> dict:
+    owner, reporter = aliased(User), aliased(User)
+    per_library = (
+        select(LibraryReport.library_id, func.count().label("count")).group_by(LibraryReport.library_id).subquery()
+    )
+    rows = db.execute(
+        select(LibraryReport, Library, owner, reporter, per_library.c.count)
+        .join(Library, Library.id == LibraryReport.library_id)
+        .join(per_library, per_library.c.library_id == Library.id)
+        .join(owner, owner.id == Library.user_id)
+        .join(reporter, reporter.id == LibraryReport.user_id)
+        .order_by(LibraryReport.created_at.desc(), LibraryReport.id)
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+    ).all()
+
+    def person(user) -> dict:
+        return {"id": user.id, "label": user.email or user.full_name, "blocked": user.blocked_at is not None}
+
+    return {
+        "items": [
+            {
+                "id": report.id,
+                "reason": report.reason,
+                "created_at": report.created_at,
+                "library_id": library.id,
+                # A library that is no longer public keeps its name private.
+                "library_name": library.name if library.visibility == "public" else None,
+                "library_reports": count,
+                "owner": person(library_owner),
+                "reporter": person(author),
+            }
+            for report, library, library_owner, author, count in rows
+        ],
+        "total": db.scalar(select(func.count()).select_from(LibraryReport)) or 0,
+        "page": page,
+        "page_size": PAGE_SIZE,
     }

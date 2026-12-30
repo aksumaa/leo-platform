@@ -20,6 +20,8 @@ import {
   type AdminActivity,
   type AdminAuditEntry,
   type AdminOverview,
+  type AdminReportPage,
+  type AdminReportPerson,
   type AdminUsage,
   type AdminUser,
   type AdminUserDetail,
@@ -34,7 +36,7 @@ import { fill } from "@/lib/voice";
 import type { AdminDictionary } from "@/locales/admin";
 
 type Key = keyof AdminDictionary;
-type Tab = "overview" | "users" | "coins" | "audit";
+type Tab = "overview" | "users" | "coins" | "reports" | "audit";
 type Screen = "loading" | "error" | "setup" | "login" | "panel";
 
 function label(a: AdminDictionary, key: string, fallback: string): string {
@@ -266,6 +268,7 @@ function Panel({ onExpired }: { onExpired: () => void }) {
     ["overview", a.tabOverview],
     ["users", a.tabUsers],
     ["coins", coinsText[locale].adminTab],
+    ["reports", a.tabReports],
     ["audit", a.tabAudit],
   ];
   return (
@@ -287,6 +290,7 @@ function Panel({ onExpired }: { onExpired: () => void }) {
       {tab === "overview" ? <Overview onExpired={onExpired} /> : null}
       {tab === "users" ? <Users onExpired={onExpired} /> : null}
       {tab === "coins" ? <CoinsOverview onExpired={onExpired} /> : null}
+      {tab === "reports" ? <Reports onExpired={onExpired} /> : null}
       {tab === "audit" ? <Audit onExpired={onExpired} /> : null}
     </>
   );
@@ -611,6 +615,74 @@ function UserDetail({ id, onBack, onExpired }: { id: string; onBack: () => void;
         </>
       ) : null}
     </div>
+  );
+}
+
+function Reports({ onExpired }: { onExpired: () => void }) {
+  const { t, locale } = useApp();
+  const a = t.admin;
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string | null>(null);
+  const { data, failed, reload } = useAdminData<AdminReportPage>(`/reports?page=${page}`, onExpired);
+  if (selected) {
+    return (
+      <UserDetail
+        id={selected}
+        onExpired={onExpired}
+        onBack={() => {
+          setSelected(null);
+          reload();
+        }}
+      />
+    );
+  }
+  if (failed) return <Failure onRetry={reload} />;
+  if (!data) return <LoadingState label={a.loading} />;
+  const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+  const person = (name: string, who: AdminReportPerson) => (
+    <Fact
+      name={name}
+      value={
+        <button type="button" className="text-left break-all text-accent underline" onClick={() => setSelected(who.id)}>
+          {who.label}
+          {who.blocked ? ` · ${a.blocked}` : ""}
+        </button>
+      }
+    />
+  );
+  return (
+    <Section title={a.tabReports}>
+      {data.items.length === 0 ? <p className="text-sm text-muted">{a.noReports}</p> : null}
+      <ul className="grid gap-3 text-sm">
+        {data.items.map((item) => (
+          <li key={item.id} className="grid min-w-0 gap-2 border-b border-line pb-3 last:border-0">
+            <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+              <span className="min-w-0 font-medium break-words text-navy">{item.library_name ?? a.reportHidden}</span>
+              <span className="text-muted" title={formatDateTime(item.created_at, locale)}>
+                {formatDate(item.created_at, locale)}, {formatRelative(item.created_at, locale)}
+              </span>
+            </div>
+            <p className="break-words whitespace-pre-wrap">{item.reason}</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {person(a.reportOwner, item.owner)}
+              {person(a.reportBy, item.reporter)}
+              <span className="self-end text-muted">{fill(a.reportCount, { count: item.library_reports })}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {pages > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            {a.prev}
+          </Button>
+          <span className="text-sm text-muted">{fill(a.pageOf, { page, pages })}</span>
+          <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            {a.next}
+          </Button>
+        </div>
+      ) : null}
+    </Section>
   );
 }
 

@@ -55,6 +55,28 @@ export interface AdminUserPage {
   page_size: number;
 }
 
+export interface AdminReportPerson {
+  id: string;
+  label: string;
+  blocked: boolean;
+}
+
+export interface AdminReportPage {
+  items: {
+    id: string;
+    reason: string;
+    created_at: string;
+    library_id: string;
+    library_name: string | null;
+    library_reports: number;
+    owner: AdminReportPerson;
+    reporter: AdminReportPerson;
+  }[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 export interface AdminAuditEntry {
   id: string;
   action: string;
