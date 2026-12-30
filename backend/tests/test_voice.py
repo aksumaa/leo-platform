@@ -111,6 +111,20 @@ def test_whisper_still_sends_singular_language(client, auth_headers, provider, m
     assert provider["calls"][0]["data"]["response_format"] == "verbose_json"
 
 
+@pytest.mark.parametrize("model", ["gpt-transcribe", "whisper-1"])
+def test_rejected_language_hint_retries_without_it(client, auth_headers, provider, monkeypatch, model):
+    monkeypatch.setattr(provider["settings"], "transcription_model", model)
+    provider["replies"].extend([
+        httpx.Response(400, json={"error": {"code": "unsupported_language"}}),
+        httpx.Response(200, json={"text": "Salom", "languages": []}),
+    ])
+    response = send(client, auth_headers, language="uz")
+    assert response.status_code == 200
+    assert response.json()["language"] == "uz"
+    assert len(provider["calls"]) == 2
+    assert not {"language", "languages[]"} & set(provider["calls"][1]["data"])
+
+
 def test_gpt_transcribe_reads_languages_array(client, auth_headers, provider):
     provider["replies"].append(httpx.Response(200, json={"text": "Salom", "languages": [{"code": "uz"}]}))
     response = send(client, auth_headers)

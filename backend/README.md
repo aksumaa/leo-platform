@@ -29,7 +29,7 @@ Interactive docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 - `GET /api/search?q=&mode=hybrid`
 - `POST /api/books/{id}/outline` and `GET /api/books/{id}/export?format=pdf|docx`
 - `GET /api/graph`
-- `GET /api/transcriptions/config` and `POST /api/transcriptions` (multipart `file`, `language`, `consent=true`) transcribe audio with an OpenAI-compatible speech-to-text provider. For `gpt-transcribe` the backend forwards the chosen language as `languages[]`; older models such as `whisper-1` get `language`
+- `GET /api/transcriptions/config` and `POST /api/transcriptions` (multipart `file`, `language`, `consent=true`) transcribe audio with an OpenAI-compatible speech-to-text provider. For `gpt-transcribe` the backend forwards the chosen language as `languages[]`; older models such as `whisper-1` get `language`. If the provider rejects that language, the backend retries once without it
 - `POST /api/thoughts/voice` saves a reviewed transcript with optional original audio
 - `GET /api/telegram/status`, `POST|DELETE /api/telegram/link` connect a Telegram account
 - `POST /api/telegram/webhook` receives Telegram updates when `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` are set

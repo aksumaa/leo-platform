@@ -317,6 +317,13 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
     budget = max(1.0, settings.transcription_timeout_seconds)
     started = time.monotonic()
     response = _post(audio, fields, budget)
+    if language and response.status_code in {400, 422} and "language" in response.text.lower():
+        # OpenAI rejects some language hints, such as "uz" on whisper-1. Let the model detect it.
+        remaining = budget - (time.monotonic() - started)
+        if remaining > 1:
+            fields.pop("languages[]", None)
+            fields.pop("language", None)
+            response = _post(audio, fields, remaining)
     if response.status_code in {400, 422} and fields["response_format"] == "verbose_json":
         remaining = budget - (time.monotonic() - started)
         if remaining > 1:
