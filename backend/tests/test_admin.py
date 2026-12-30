@@ -72,7 +72,7 @@ def test_panel_is_off_without_valid_config(client, configured, monkeypatch, fiel
 def test_every_admin_route_rejects_users(client, configured, auth_headers):
     target = uuid.uuid4()
     routes = [
-        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None), ("get", "/reports", None),
+        ("post", "/logout", None), ("get", "/overview", None), ("get", "/users", None), ("get", "/audit", None), ("get", "/reports", None), ("get", "/errors", None),
         ("get", f"/users/{target}", None), ("put", f"/users/{target}/plan", {"plan": "pro"}),
         ("put", f"/users/{target}/block", {"blocked": True}),
     ]

@@ -19,6 +19,7 @@ import {
   setAdminToken,
   type AdminActivity,
   type AdminAuditEntry,
+  type AdminErrors,
   type AdminOverview,
   type AdminReportPage,
   type AdminReportPerson,
@@ -33,10 +34,11 @@ import { createId } from "@/lib/ids";
 import { coinsLabel, coinsText } from "@/locales/coins";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { fill } from "@/lib/voice";
+import { monitoringText } from "@/locales/monitoring";
 import type { AdminDictionary } from "@/locales/admin";
 
 type Key = keyof AdminDictionary;
-type Tab = "overview" | "users" | "coins" | "reports" | "audit";
+type Tab = "overview" | "users" | "coins" | "reports" | "errors" | "audit";
 type Screen = "loading" | "error" | "setup" | "login" | "panel";
 
 function label(a: AdminDictionary, key: string, fallback: string): string {
@@ -269,6 +271,7 @@ function Panel({ onExpired }: { onExpired: () => void }) {
     ["users", a.tabUsers],
     ["coins", coinsText[locale].adminTab],
     ["reports", a.tabReports],
+    ["errors", monitoringText[locale].tab],
     ["audit", a.tabAudit],
   ];
   return (
@@ -291,6 +294,7 @@ function Panel({ onExpired }: { onExpired: () => void }) {
       {tab === "users" ? <Users onExpired={onExpired} /> : null}
       {tab === "coins" ? <CoinsOverview onExpired={onExpired} /> : null}
       {tab === "reports" ? <Reports onExpired={onExpired} /> : null}
+      {tab === "errors" ? <Errors onExpired={onExpired} /> : null}
       {tab === "audit" ? <Audit onExpired={onExpired} /> : null}
     </>
   );
@@ -683,6 +687,44 @@ function Reports({ onExpired }: { onExpired: () => void }) {
         </div>
       ) : null}
     </Section>
+  );
+}
+
+function Errors({ onExpired }: { onExpired: () => void }) {
+  const { t, locale } = useApp();
+  const m = monitoringText[locale];
+  const { data, failed, reload } = useAdminData<AdminErrors>("/errors", onExpired);
+  if (failed) return <Failure onRetry={reload} />;
+  if (!data) return <LoadingState label={t.admin.loading} />;
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Stat name={m.day} value={data.last_day} />
+        <Stat name={m.week} value={data.last_week} />
+      </div>
+      <Section title={m.tab}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">{m.hint}</p>
+          <Button variant="secondary" onClick={reload}>
+            {m.refresh}
+          </Button>
+        </div>
+        {data.items.length === 0 ? <p className="text-sm text-muted">{m.none}</p> : null}
+        <ul className="grid gap-2 text-sm">
+          {data.items.map((item) => (
+            <li key={`${item.source}:${item.detail}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-line pb-2 last:border-0">
+              <span className="min-w-0 break-all">
+                <span className="font-medium text-danger">{m[item.source]}</span> · <code>{item.detail}</code>
+                {item.count > 1 ? <span className="text-muted"> ×{item.count}</span> : null}
+              </span>
+              <span className="text-muted" title={formatDateTime(item.last_seen, locale)}>
+                {formatDate(item.last_seen, locale)}, {formatRelative(item.last_seen, locale)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
   );
 }
 

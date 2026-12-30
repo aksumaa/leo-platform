@@ -29,7 +29,7 @@ from app.models import (
     Vocabulary,
     Wallet,
 )
-from app.services import admin_auth, coins
+from app.services import admin_auth, coins, monitoring
 from app.services.metering import AI_FEATURES
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -316,6 +316,7 @@ def audit_log(db: Session = Depends(get_db)) -> dict:
     rows = db.execute(
         select(AdminAuditLog, func.coalesce(User.email, User.full_name))
         .outerjoin(User, User.id == AdminAuditLog.target_user_id)
+        .where(AdminAuditLog.action.not_in(monitoring.ACTIONS.values()))
         .order_by(AdminAuditLog.created_at.desc())
         .limit(100)
     ).all()
@@ -325,6 +326,11 @@ def audit_log(db: Session = Depends(get_db)) -> dict:
             for entry, email in rows
         ]
     }
+
+
+@router.get("/errors", dependencies=[Depends(require_admin)])
+def errors(db: Session = Depends(get_db)) -> dict:
+    return monitoring.summary(db)
 
 
 @router.get("/reports", dependencies=[Depends(require_admin)])

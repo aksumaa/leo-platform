@@ -1,5 +1,6 @@
 "use client";
 
+import { useReportError } from "@/components/providers/error-reporter";
 import { Button } from "@/components/ui/button";
 
 export default function ErrorPage({
@@ -9,6 +10,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useReportError(error);
   return (
     <div className="grid min-h-screen place-items-center px-5">
       <div className="max-w-md text-center">

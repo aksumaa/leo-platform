@@ -16,8 +16,13 @@ OUT_FILE="$WORK_DIR/leo-${STAMP}.dump.enc"
 # Strip SQLAlchemy driver suffix if present (e.g. postgresql+psycopg:// -> postgresql://).
 PG_URL="$(printf '%s' "$DATABASE_URL" | sed 's|^postgresql+psycopg://|postgresql://|')"
 
-pg_dump "$PG_URL" --format=custom --compress=6 --no-owner --no-privileges \
-  | openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass env:BACKUP_ENCRYPTION_KEY -out "$OUT_FILE"
+# Dump to a file first: in a pipe, a failed pg_dump would still leave an encrypted file behind.
+umask 077
+TMP_DUMP="$WORK_DIR/leo-${STAMP}-$$.dump"
+trap 'rm -f "$TMP_DUMP"' EXIT
+pg_dump "$PG_URL" --format=custom --compress=6 --no-owner --no-privileges --file="$TMP_DUMP"
+openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass env:BACKUP_ENCRYPTION_KEY -in "$TMP_DUMP" -out "$OUT_FILE"
+rm -f "$TMP_DUMP"
 
 if [ ! -s "$OUT_FILE" ]; then
   echo "Backup failed: output file is empty" >&2

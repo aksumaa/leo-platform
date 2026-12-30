@@ -156,6 +156,15 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await expect(member.getByText("You have used both Pro exchanges this month.")).toBeVisible();
   await member.close();
 
+  const reportedError = await request.post(`${apiURL}/api/client-errors`, { data: { kind: "RangeError", page: "search", frame: "e2e.js:1:2" } });
+  expect(reportedError.status()).toBe(204);
+  await page.getByRole("tab", { name: "Errors" }).click();
+  await expect(page.getByText("RangeError /search e2e.js:1:2")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.route("**/api/admin/errors", (route) => route.fulfill({ json: { last_day: 0, last_week: 0, items: [] } }));
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByText("No errors in the last 7 days.")).toBeVisible();
+
   await page.getByRole("tab", { name: "Coins" }).click();
   await expect(page.getByText("Coins held by users")).toBeVisible();
   await expect(page.getByText(`${email} → ${friend}`)).toBeVisible();

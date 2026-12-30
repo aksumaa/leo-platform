@@ -9,6 +9,8 @@ from app.api import admin, assistant, auth, books, coins, dashboard, documents, 
 from app.api.telegram_webapp import TelegramWebAppError
 from app.core.config import get_settings
 from app.api import account
+from app.api import monitoring as monitoring_api
+from app.services import monitoring
 from app.core.redis import get_redis
 from app.services.admin_auth import AdminError
 from app.services.metering import MeteringMiddleware
@@ -47,6 +49,8 @@ class VoiceUploadLimit:
         await self.app(scope, receive, send)
 
 
+monitoring.install()
+app.add_middleware(monitoring.ErrorMiddleware)
 app.add_middleware(MeteringMiddleware)
 app.add_middleware(VoiceUploadLimit)
 
@@ -79,6 +83,7 @@ app.include_router(telegram.router, prefix=prefix)
 app.include_router(telegram_webapp.router, prefix=prefix)
 app.include_router(admin.router, prefix=prefix)
 app.include_router(coins.router, prefix=prefix)
+app.include_router(monitoring_api.router, prefix=prefix)
 
 # Architecture alias kept for the earlier /api/v1 plan.
 app.include_router(auth.router, prefix="/api/v1")
@@ -121,7 +126,9 @@ def telegram_webapp_error(_request: Request, exc: TelegramWebAppError) -> JSONRe
 
 
 @app.exception_handler(TranscriptionError)
-def transcription_error(_request: Request, exc: TranscriptionError) -> JSONResponse:
+def transcription_error(request: Request, exc: TranscriptionError) -> JSONResponse:
+    if exc.status_code >= 500 and exc.code != "not_configured":
+        request.scope["leo_error"] = exc.code
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}, headers=exc.headers)
 
 

@@ -23,6 +23,7 @@ if [ ! -f "$ENC_FILE" ]; then
   ENC_FILE="$TMP_ENC"
 fi
 
+umask 077
 TMP_DUMP="/tmp/leo-restore-$$.dump"
 cleanup() {
   rm -f "$TMP_DUMP" "$TMP_ENC"
@@ -32,6 +33,6 @@ trap cleanup EXIT
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass env:BACKUP_ENCRYPTION_KEY -in "$ENC_FILE" -out "$TMP_DUMP"
 
 psql "$PG_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;"
-pg_restore --clean --if-exists --no-owner --no-privileges -d "$PG_URL" "$TMP_DUMP"
+pg_restore --exit-on-error --clean --if-exists --no-owner --no-privileges -d "$PG_URL" "$TMP_DUMP"
 
 echo "Restore completed into target database."

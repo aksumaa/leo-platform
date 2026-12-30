@@ -1,5 +1,6 @@
 "use client";
 
+import { useReportError } from "@/components/providers/error-reporter";
 import { Button } from "@/components/ui/button";
 
 export default function WorkspaceError({
@@ -9,6 +10,7 @@ export default function WorkspaceError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useReportError(error);
   return (
     <div className="grid min-h-[40vh] place-items-center">
       <div className="max-w-md text-center">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReportError } from "@/components/providers/error-reporter";
 export default function GlobalError({
   error,
   reset,
@@ -7,6 +8,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useReportError(error);
   return (
     <html lang="en">
       <body>

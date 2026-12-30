@@ -77,6 +77,12 @@ export interface AdminReportPage {
   page_size: number;
 }
 
+export interface AdminErrors {
+  last_day: number;
+  last_week: number;
+  items: { source: "server" | "client"; detail: string; count: number; last_seen: string }[];
+}
+
 export interface AdminAuditEntry {
   id: string;
   action: string;

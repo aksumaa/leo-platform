@@ -13,10 +13,12 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.main import app
 from app.models import Base
+from app.services import monitoring
 
 get_settings.cache_clear()
 settings = get_settings()
 engine = create_engine(settings.test_database_url, pool_pre_ping=True)
+monitoring.engine = engine
 TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
