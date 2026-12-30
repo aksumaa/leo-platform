@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     app_public_url: str = "http://localhost:3000"
     pdf_font_path: str = ""
 
+    # Single admin account. The admin panel stays off unless all three are valid.
+    admin_email: str = ""
+    admin_password: str = ""
+    admin_totp_secret: str = ""
+
     @model_validator(mode="after")
     def apply_hosted_runtime(self) -> "Settings":
         hosted_url = (

@@ -19,7 +19,7 @@ from app.core.redis import cache_delete_prefix
 from app.core.security import hash_token
 from app.deps import get_current_user
 from app.models import Document, Library, TelegramChat, TelegramLinkCode, TelegramUpdate, Thought, User
-from app.services import telegram
+from app.services import metering, telegram
 from app.services.ai import complete
 from app.services.retrieval import retrieve_notes
 from app.services.storage import store_bytes
@@ -151,6 +151,12 @@ def process_update(db: Session, payload: dict) -> None:
 
     session = BotSession(db, sender)
     try:
+        if session.user is not None and session.user.blocked_at is not None:
+            session.reply(session.t("blocked"))
+            return
+        if session.user is not None:
+            metering.bind_user(db, session.user)
+            metering.record_feature("telegram")
         if isinstance(callback, dict):
             session.handle_callback(callback)
         else:
@@ -334,6 +340,9 @@ class BotSession:
             self.db.rollback()
             return "link_invalid"
         target = self.db.query(User).filter(User.id == user_id).with_for_update().one()
+        if target.blocked_at is not None:
+            self.db.commit()
+            return "blocked"
         if self.user is not None and self.user.id != target.id:
             self.db.commit()
             return "link_taken"
@@ -515,6 +524,7 @@ class BotSession:
             self.reply(self.t("voice_failed"))
             return
 
+        metering.hint_audio_seconds(voice.get("duration"))
         audio = AudioUpload(filename=f"telegram-voice{AUDIO_FORMATS[content_type]}", content_type=content_type, data=data)
         try:
             result = transcribe(audio)

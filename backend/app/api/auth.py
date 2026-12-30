@@ -52,6 +52,9 @@ def user_out(user: User) -> UserOut:
 
 
 def _issue_tokens(db: Session, user: User, remember: bool = True) -> TokenResponse:
+    if user.blocked_at is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
+    user.last_active_at = datetime.now(UTC)
     access = create_access_token(user.id)
     raw, token_hash, expires = create_refresh_token(settings.refresh_token_days if remember else 1)
     db.add(RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires))
@@ -457,6 +460,8 @@ def google_link(
     user = db.get(User, user_id)
     if user is None or not user.password_hash or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
+    if user.blocked_at is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
 
     existing_account = (
         db.query(UserAuthAccount)
