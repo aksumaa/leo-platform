@@ -51,6 +51,7 @@ import type {
   VocabItem,
   Workspace,
 } from "@/lib/types";
+import { captureReferral } from "@/lib/referral";
 import { getDictionary } from "@/locales";
 
 export interface TokenResponse {
@@ -501,6 +502,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    captureReferral(Boolean(getAccessToken()));
     void apiFetch<{ file_uploads_enabled?: boolean; google_oauth_configured?: boolean }>("/api/health", SILENT)
       .then((health) => {
         if (typeof health.file_uploads_enabled === "boolean") {

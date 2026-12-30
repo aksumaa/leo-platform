@@ -40,7 +40,15 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   const email = `admin-e2e-${Date.now()}@example.com`;
   const password = "TestPass123!";
   const created = await request.post(`${apiURL}/api/auth/register`, { data: { email, password, full_name: "Managed User" } });
-  const headers = { Authorization: `Bearer ${(await created.json()).access_token}` };
+  const session = await created.json();
+  const headers = { Authorization: `Bearer ${session.access_token}` };
+  await request.post(`${apiURL}/api/auth/onboarding/complete`, { headers, data: { preferred_language: "en", libraries: ["Work"] } });
+  const { referral_code: code } = await (await request.get(`${apiURL}/api/coins`, { headers })).json();
+  const friend = `friend-${Date.now()}@example.com`;
+  await request.post(`${apiURL}/api/auth/register`, {
+    headers: { "X-Referral-Code": code },
+    data: { email: friend, password, full_name: "Friend" },
+  });
   await request.post(`${apiURL}/api/thoughts`, { headers, data: { title: "Private title", content: "Private body" } });
   await request.get(`${apiURL}/api/search?q=private`, { headers });
 
@@ -68,8 +76,27 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await expect(page.getByRole("listitem").filter({ hasText: "Search" })).toBeVisible();
   await expect(page.getByText(/Private (title|body)/)).toHaveCount(0);
 
+  // New users start on a Pro trial.
+  await confirm(page, "Remove Pro");
   await confirm(page, "Grant Pro");
   await expect(page.getByRole("button", { name: "Remove Pro" })).toBeVisible();
+
+  const coins = page.getByTestId("admin-coins");
+  await expect(coins.getByTestId("admin-balance")).toHaveText("5");
+  await expect(coins.getByText(`${email} → ${friend}`)).toBeVisible();
+  await coins.getByLabel(/Amount/).fill("-50");
+  await expect(coins.getByRole("button", { name: "Adjust balance" })).toBeDisabled();
+  await coins.getByLabel(/Reason/).fill("Contest prize");
+  const adjust = async () => {
+    await coins.getByRole("button", { name: "Adjust balance" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+  };
+  await adjust();
+  await expect(coins.getByText("You do not have enough coins.")).toBeVisible();
+  await coins.getByLabel(/Amount/).fill("145");
+  await adjust();
+  await expect(coins.getByTestId("admin-balance")).toHaveText("150");
+  await expect(coins.getByRole("listitem").filter({ hasText: "Contest prize" })).toContainText("+145");
   await confirm(page, "Block user");
   await expect(page.getByRole("button", { name: "Unblock user" })).toBeVisible();
 
@@ -94,10 +121,37 @@ test("admin signs in with 2FA, manages a user, and signs out", async ({ page, re
   await confirm(page, "Unblock user");
   await confirm(page, "Remove Pro");
   await expect(page.getByRole("button", { name: "Grant Pro" })).toBeVisible();
-  expect((await request.post(`${apiURL}/api/auth/login`, { data: { email, password } })).status()).toBe(200);
+  const login = await (await request.post(`${apiURL}/api/auth/login`, { data: { email, password } })).json();
+
+  const member = await browser.newPage();
+  await member.addInitScript(({ access, refresh }) => {
+    window.localStorage.setItem("leo.access", access);
+    window.localStorage.setItem("leo.refresh", refresh);
+  }, { access: login.access_token, refresh: login.refresh_token });
+  await member.goto("/coins");
+  await expect(member.getByTestId("coin-plan")).toHaveText("Free");
+  await expect(member.getByTestId("meter-assistant")).toContainText("3 of 3 left");
+  await member.getByRole("button", { name: "Get Pro" }).dblclick();
+  await expect(member.getByTestId("coin-balance")).toHaveText("100 coins");
+  await expect(member.getByTestId("coin-plan")).toContainText("Pro until");
+  await expect(member.getByTestId("meter-assistant")).toContainText("20 of 20 left");
+  await member.getByRole("button", { name: "Get Pro" }).click();
+  await expect(member.getByTestId("coin-balance")).toHaveText("50 coins");
+  await expect(member.getByRole("button", { name: "Get Pro" })).toBeDisabled();
+  await expect(member.getByText("You have used both Pro exchanges this month.")).toBeVisible();
+  await member.close();
+
+  await page.getByRole("tab", { name: "Coins" }).click();
+  await expect(page.getByText("Coins held by users")).toBeVisible();
+  await expect(page.getByText(`${email} → ${friend}`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("button", { name: new RegExp(email) }).click();
+  await expect(page.getByTestId("admin-balance")).toHaveText("50");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
   await page.getByRole("tab", { name: "Admin log" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: `Unblocked user · ${email}` })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: `Adjusted coins · ${email}` })).toBeVisible();
 
   await page.getByRole("combobox").selectOption("ru");
   await expect(page.getByRole("tab", { name: "Журнал админа" })).toBeVisible();

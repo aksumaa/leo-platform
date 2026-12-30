@@ -86,7 +86,7 @@ export function visibilityOf(value: string): Visibility {
 const RETURN_KEY = "leo.returnTo";
 const RETURN_PATH = /^\/invite\/[A-Za-z0-9_-]+$/;
 // Pages the bot opens inside the Mini App.
-const MINI_APP_PATH = /^\/(settings|thoughts\/[0-9a-f-]{36})$/;
+const MINI_APP_PATH = /^\/(settings|coins|thoughts\/[0-9a-f-]{36})$/;
 
 let loggedOut = false;
 

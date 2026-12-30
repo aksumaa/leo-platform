@@ -20,7 +20,7 @@ from app.core.redis import cache_delete_prefix
 from app.core.security import hash_token
 from app.deps import get_current_user
 from app.models import Document, Library, TelegramChat, TelegramLinkCode, TelegramUpdate, Thought, User
-from app.services import metering, telegram
+from app.services import coins, coins_bot, metering, telegram
 from app.services import telegram_shelves as shelves
 from app.services.ai import complete
 from app.services.permissions import SHARED_VISIBILITIES
@@ -28,7 +28,7 @@ from app.services.retrieval import retrieve_notes
 from app.services.storage import store_bytes
 from app.services.telegram_text import LANGUAGE_NAMES, LANGUAGES, TEXTS
 from app.services.transcription import AUDIO_FORMATS, AudioUpload, TranscriptionError, normalize_language, sniff_audio, transcribe
-from app.services.usage import ASSISTANT, TRANSCRIPTION, DailyLimitReached, release_usage, reserve_usage
+from app.services.usage import ASSISTANT, TRANSCRIPTION, DailyLimitReached, has_storage, release_usage, reserve_usage
 
 logger = logging.getLogger("leo.telegram")
 router = APIRouter(prefix="/telegram", tags=["telegram"])
@@ -97,6 +97,7 @@ def disconnect(db: Session = Depends(get_db), user: User = Depends(get_current_u
     if user.telegram_id is not None:
         if not (user.email and (user.password_hash or user.auth_accounts)):
             raise TelegramWebAppError(409, "credentials_required", "Add an email and password before disconnecting Telegram")
+        coins.claim_identities(db, user)
         reset_chat(db, user.telegram_id)
         user.telegram_id = None
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
@@ -161,6 +162,7 @@ def process_update(db: Session, payload: dict) -> None:
         if session.user is not None:
             metering.bind_user(db, session.user)
             metering.record_feature("telegram")
+            coins.sync(db, session.user)
         if isinstance(callback, dict):
             session.handle_callback(callback)
         else:
@@ -199,6 +201,7 @@ class BotSession:
         db.commit()
         self.chat = db.get(TelegramChat, self.telegram_id)
         self.user = self._linked_user()
+        self.storage_full = False
 
     def _linked_user(self) -> User | None:
         return self.db.query(User).filter(User.telegram_id == self.telegram_id).one_or_none()
@@ -291,7 +294,9 @@ class BotSession:
         if data in ("ask", "help", "settings") or data.startswith("lang:"):
             if self.chat.shelf_until is not None:
                 self._set_awaiting(False)
-        if data == "ask":
+        if data.startswith("pro:"):
+            coins_bot.redeem(self, data)
+        elif data == "ask":
             self._start_question()
         elif data == "help":
             self._help()
@@ -321,6 +326,10 @@ class BotSession:
             self._set_awaiting(False)
             if command == "/start":
                 self._start(rest)
+            elif command == "/coins":
+                coins_bot.show_coins(self)
+            elif command == "/invite":
+                coins_bot.show_invite(self)
             elif command == "/help":
                 self._help()
             elif command == "/settings":
@@ -352,6 +361,10 @@ class BotSession:
         self._reply_saved(user, self._save_note(user, text), self.t("saved"))
 
     def _start(self, code: str) -> None:
+        if code.startswith("ref_") and coins_bot.start_with_referral(self, code[4:]):
+            return
+        if code.startswith("ref_"):
+            code = ""
         outcome = self._link(code) if code else None
         self.reply(self.t("start", first_name=self.first_name), self._menu())
         if outcome:
@@ -390,11 +403,13 @@ class BotSession:
             reset_chat(self.db, self.telegram_id)
         target.telegram_id = self.telegram_id
         try:
+            coins.claim_identities(self.db, target)
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
             return "link_taken"
         self.user = target
+        coins.sync(self.db, target, check_identities=True)
         return "linked"
 
     def _help(self) -> None:
@@ -424,7 +439,9 @@ class BotSession:
         library_id = target.id if target else None
         title = " ".join(content.split())[:48] or "Untitled"
         storage_key = None
-        if audio and get_settings().audio_storage_enabled:
+        if audio and get_settings().audio_storage_enabled and not has_storage(self.db, user.id, len(audio.data)):
+            self.storage_full = True
+        elif audio and get_settings().audio_storage_enabled:
             try:
                 storage_key = store_bytes(user.id, audio.filename, audio.data, audio.content_type)
             except Exception as exc:
@@ -583,6 +600,8 @@ class BotSession:
             return
         thought = self._save_note(user, result.text[:100_000], language=result.language, audio=audio)
         self._reply_saved(user, thought, self.t("voice_saved"), transcript=result.text)
+        if self.storage_full:
+            self.reply(coins_bot.t(self, "storage_full"))
 
     # Shelves. Callback data is limited to 64 bytes, so ids are base64 encoded.
 

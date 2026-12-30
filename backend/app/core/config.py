@@ -96,9 +96,6 @@ class Settings(BaseSettings):
     transcription_rate_limit: int = 20
     transcription_rate_window_seconds: int = 3600
 
-    assistant_daily_limit: int = 50
-    transcription_daily_limit: int = 30
-
     bot_token: str = ""
     telegram_webhook_secret: str = ""
     telegram_bot_username: str = ""

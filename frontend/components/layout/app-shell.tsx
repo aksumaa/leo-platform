@@ -8,6 +8,7 @@ import {
   Bell,
   BookOpen,
   Clock3,
+  Coins,
   Compass,
   GraduationCap,
   Heart,
@@ -33,6 +34,7 @@ import { clearReturnPath, forgetMiniAppPath, rememberReturnPath } from "@/lib/sh
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
 import { greetingForHour } from "@/lib/format";
+import { coinsText } from "@/locales/coins";
 
 const icons = {
   dashboard: Home,
@@ -43,6 +45,7 @@ const icons = {
   books: NotebookPen,
   learning: GraduationCap,
   assistant: MessageSquare,
+  coins: Coins,
   search: Search,
   connections: Share2,
   favorites: Sparkles,
@@ -116,6 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/books", key: "books", label: t.nav.books },
     { href: "/learning", key: "learning", label: t.nav.learningSpace },
     { href: "/assistant", key: "assistant", label: t.nav.assistant },
+    { href: "/coins", key: "coins", label: coinsText[locale].nav },
   ] as const;
   const extraItems = [
     { href: "/search", key: "search", label: t.nav.search },
@@ -324,6 +328,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <div className="absolute right-0 mt-2 w-48 rounded-2xl border border-line bg-surface p-2 shadow-[var(--shadow)]">
                     <Link href="/settings" className="block rounded-xl px-3 py-2 text-sm hover:bg-accent-soft" onClick={() => setProfileOpen(false)}>
                       {t.app.profile}
+                    </Link>
+                    <Link href="/coins" className="block rounded-xl px-3 py-2 text-sm hover:bg-accent-soft" onClick={() => setProfileOpen(false)}>
+                      {coinsText[locale].nav}
                     </Link>
                     <button
                       type="button"

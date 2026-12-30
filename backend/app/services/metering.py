@@ -17,6 +17,9 @@ from starlette.concurrency import run_in_threadpool
 
 from app.models import UsageEvent, User
 
+# Referral code sent by the web client with the current request.
+request_referral: ContextVar[str | None] = ContextVar("leo_referral", default=None)
+
 logger = logging.getLogger("leo.metering")
 
 ACTIVITY_INTERVAL = timedelta(minutes=5)
@@ -190,9 +193,12 @@ class MeteringMiddleware:
                 if path.endswith(suffix):
                     collector.events.append({"feature": feature})
         token = _current.set(collector)
+        referral = dict(scope.get("headers") or []).get(b"x-referral-code", b"")[:32].decode("latin-1")
+        referral_token = request_referral.set(referral or None)
         try:
             await self.app(scope, receive, send)
         finally:
             _current.reset(token)
+            request_referral.reset(referral_token)
             if collector.events and collector.user_id is not None:
                 await run_in_threadpool(_flush, collector)

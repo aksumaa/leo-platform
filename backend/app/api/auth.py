@@ -57,6 +57,9 @@ def _issue_tokens(db: Session, user: User, remember: bool = True) -> TokenRespon
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
     user.last_active_at = datetime.now(UTC)
+    from app.services import coins
+
+    coins.sync(db, user, check_identities=True)
     access = create_access_token(user.id)
     raw, token_hash, expires = create_refresh_token(settings.refresh_token_days if remember else 1)
     db.add(RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires))
@@ -195,7 +198,10 @@ def add_credentials(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     user.email = email
     user.password_hash = hash_password(payload.password)
+    from app.services import coins
+
     try:
+        coins.claim_identities(db, user)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -414,6 +420,9 @@ def google_callback(
             )
             _ensure_dashboard(db, user)
             db.add(UserAuthAccount(user_id=user.id, provider="google", provider_user_id=identity["sub"]))
+            from app.services import coins
+
+            coins.claim_identities(db, user)
             db.commit()
             db.refresh(user)
             handoff = _encode_oauth_cookie(cfg, {"type": "google_login", "user_id": str(user.id)}, OAUTH_HANDOFF_TTL)
@@ -492,6 +501,9 @@ def google_link(
     )
     if existing_account is None:
         db.add(UserAuthAccount(user_id=user.id, provider="google", provider_user_id=sub))
+        from app.services import coins
+
+        coins.claim_identities(db, user)
     elif existing_account.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This Google account is already linked")
     _ensure_dashboard(db, user)

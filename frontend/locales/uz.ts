@@ -541,6 +541,7 @@ export const uz: Dictionary = {
       emptyResult: "Bu audioda nutq topilmadi. Qayta urinib ko‘ring yoki qaytadan yozib oling.",
       notConfigured: "Bu serverda nutqni aniqlash hozircha mavjud emas.",
       saveFailed: "Qaydni saqlab bo‘lmadi. Matningiz shu yerda qoldi.",
+      storageLimit: "Xotira to‘lgan. Joy bo‘shating yoki faqat matnni saqlang.",
       storageFailed: "Asl audioni saqlab bo‘lmadi. Qayta urinib ko‘ring yoki faqat matnni saqlang.",
       sessionExpired: "Seans muddati tugadi. Yangi oynada qayta kiring, so‘ng shu yerda qayta urinib ko‘ring.",
       emptyNote: "Saqlashdan oldin matn kiriting.",

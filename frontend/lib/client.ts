@@ -1,5 +1,7 @@
 import type { Locale } from "@/lib/types";
+import { clearReferral, referralCode } from "@/lib/referral";
 import { getDictionary } from "@/locales";
+import { coinsText } from "@/locales/coins";
 
 function resolveApiUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -70,6 +72,7 @@ export function setTokens(access: string, refresh: string, remember = true): voi
 }
 
 export function clearTokens(): void {
+  clearReferral();
   for (const store of stores()) {
     store.removeItem(ACCESS_KEY);
     store.removeItem(REFRESH_KEY);
@@ -150,7 +153,9 @@ function timeoutFor(path: string, init: RequestInit): number {
   return LONG_REQUEST.test(path) ? LONG_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 }
 
-async function parseError(response: Response): Promise<ApiError> {
+const METERED = /\/api\/(assistant\/ask|transcriptions|documents|thoughts)|\/(analyze|outline|draft|revise)$/;
+
+async function parseError(response: Response, path = ""): Promise<ApiError> {
   let message = response.statusText || "Request failed";
   let code: string | undefined;
   try {
@@ -160,6 +165,12 @@ async function parseError(response: Response): Promise<ApiError> {
     if (typeof body.code === "string") code = body.code;
   } catch {
     // Fall through to status text.
+  }
+  if (code === "storage_limit") message = coinsText[currentLocale].storageLimit;
+  if (code === "daily_limit") {
+    message = path.includes("/transcriptions")
+      ? getDictionary(currentLocale).voice.errors.dailyLimit
+      : coinsText[currentLocale].dailyLimit;
   }
   const retryAfter = Number(response.headers.get("Retry-After"));
   return new ApiError(response.status, message, code, retryAfter > 0 ? retryAfter : undefined);
@@ -227,7 +238,8 @@ async function send<T>(
       ? await uploadWithProgress(`${API_URL}${path}`, requestInit, onUploadProgress)
       : await fetch(`${API_URL}${path}`, requestInit);
     if (response.status === 401) return { unauthorized: true, message: (await parseError(response)).message };
-    if (!response.ok) throw await parseError(response);
+    if (init.method && init.method !== "GET" && METERED.test(path)) window.dispatchEvent(new Event("leo:usage"));
+    if (!response.ok) throw await parseError(response, path);
     return { unauthorized: false, value: await read(response) };
   })();
   // The aborted request settles after the deadline; its rejection is expected.
@@ -296,6 +308,8 @@ async function request<T>(
     const headers = new Headers(requestInit.headers);
     const token = getAccessToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
+    const referral = referralCode(Boolean(token));
+    if (referral) headers.set("X-Referral-Code", referral);
     if (requestInit.body && !(requestInit.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }

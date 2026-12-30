@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageHint } from "@/components/coins/usage";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
@@ -170,6 +171,7 @@ export default function BookDetailPage() {
             {t.app.attach}
           </Button>
         </div>
+        <UsageHint feature="assistant" />
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
