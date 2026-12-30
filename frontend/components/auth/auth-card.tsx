@@ -15,6 +15,7 @@ import { LoadingState, Notice } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
 import { API_URL, ApiError, apiFetch } from "@/lib/client";
 import { returnPath } from "@/lib/sharing";
+import { accountText } from "@/locales/account";
 import { isTelegramMiniApp, miniAppStateMessage } from "@/lib/telegram";
 
 function subscribeMiniApp() {
@@ -47,7 +48,7 @@ function passwordScore(password: string): number {
 }
 
 export function AuthCard({ mode }: { mode: "login" | "signup" }) {
-  const { ready, user, t, login, signup, acceptAuthTokens, googleOAuthConfigured, miniApp, checkMiniApp, continueWithTelegram, error: workspaceError } = useApp();
+  const { ready, user, t, locale, login, signup, acceptAuthTokens, googleOAuthConfigured, miniApp, checkMiniApp, continueWithTelegram, error: workspaceError } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [name, setName] = useState("");
@@ -175,6 +176,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
         setLinkError(err.message.toLowerCase().includes("expired") ? t.auth.googleLinkExpired : t.auth.googleInvalidPassword);
       } else if (err instanceof ApiError && err.status === 403) {
         setLinkError(t.admin.accountBlocked);
+      } else if (err instanceof ApiError && err.status === 429) {
+        setLinkError(accountText[locale].errors.rate_limited);
       } else {
         setLinkError(t.auth.googleFailed);
       }
@@ -230,6 +233,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
       else if (result === "passwordShort") setError(t.auth.passwordShort);
       else if (result === "invalid") setError(t.auth.invalid);
       else if (result === "blocked") setError(t.admin.accountBlocked);
+      else if (result === "limited") setError(accountText[locale].errors.rate_limited);
       else {
         router.push(result.onboarding_complete ? returnPath() : "/onboarding");
       }

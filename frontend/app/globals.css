@@ -638,6 +638,8 @@ html[data-telegram="true"] .min-h-screen {
   .mobile-tabs {
     height: var(--tabs-height);
     padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    /* Pressing a button blurs the field first. Wait so the bar does not cover it mid-tap. */
+    transition: visibility 0s linear 400ms;
   }
 
   body:has(.mobile-tabs) .app-main {
@@ -650,6 +652,7 @@ html[data-telegram="true"] .min-h-screen {
 
   body:has(input:not([type="checkbox"], [type="radio"], [type="file"]):focus, textarea:focus) .mobile-tabs {
     visibility: hidden;
+    transition: none;
   }
 }
 
