@@ -130,12 +130,15 @@ def webapp_link(payload: WebAppRequest, db: Session = Depends(get_db), user: Use
     if _linked(db, telegram_id) is not None:
         raise taken
     user.telegram_id = telegram_id
+    from app.services import coins
+
     try:
-        db.flush()
+        coins.claim_identities(db, user)
         reset_chat(db, telegram_id)
         db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
         db.commit()
     except IntegrityError:
         db.rollback()
         raise taken from None
+    coins.sync(db, user, check_identities=True)
     return {"configured": True, "connected": True}

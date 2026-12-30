@@ -653,7 +653,7 @@ class CoinEntry(Base):
 
 
 class RewardClaim(Base):
-    """A hashed email, Google or Telegram identity that already earned a reward. Survives account deletion."""
+    """HMAC of an email, Google or Telegram identity that used its signup rewards. Survives account deletion."""
 
     __tablename__ = "reward_claims"
     __table_args__ = (Index("ix_reward_claims_user_id", "user_id"),)

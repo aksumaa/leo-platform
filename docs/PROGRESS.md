@@ -6,20 +6,17 @@ Updated 2026-12-30. Approved merge order: #19, #21, #22. Backup `backup-before-c
 - [x] 0 Audit (reused earlier audits, filled gaps)
 - [x] 1 Model migration: merged in PR #14; production switch pending (user sets env)
 - [x] 5 Admin panel (chosen by the user to come next): merged in PR #15; live /admin is configured
+- [x] Telegram shelves and Mini App login: PR #19, migration `a8e4f2c6b913`
 - [ ] Coins and Pro limits: PR #21 approved, merges after #19 is live
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
 - [ ] 4 Landing, pricing "Coming soon", draft privacy and terms, logo
 - [ ] 6 Security, limits, monitoring, backup; 7 docs/ROADMAP.md and docs/OPERATIONS.md; 8 Uzbek explainer video, then GO / NO-GO
 
-## Telegram shelves and Mini App login (PR #19)
-- [x] Bot shelf choice, Mini App sign-up and linking, credentials form; migration `a8e4f2c6b913`
-
 ## Coins checklist (PR #21)
 - [x] Backend: migration `c4e9a1b7d260` after `a8e4f2c6b913`, ledger, referrals, trial, limits, bot commands
 - [x] Frontend: `/coins` for web and Mini App, admin coins, UZ, RU, EN
-- [x] Re-registered identities get no second trial or bonus; claims use HMAC-SHA256 keyed from `JWT_SECRET`
-- [x] Identities added later (credentials, Telegram and Google links) are claimed at once
+- [x] No second trial or bonus on re-registration; HMAC claims keyed from `JWT_SECRET`; later identities claimed at once
 - [ ] Full pre-merge run and merge after #19 is live
 
 ## Audit (main 9e91247)

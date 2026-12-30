@@ -97,6 +97,7 @@ def disconnect(db: Session = Depends(get_db), user: User = Depends(get_current_u
     if user.telegram_id is not None:
         if not (user.email and (user.password_hash or user.auth_accounts)):
             raise TelegramWebAppError(409, "credentials_required", "Add an email and password before disconnecting Telegram")
+        coins.claim_identities(db, user)
         reset_chat(db, user.telegram_id)
         user.telegram_id = None
     db.query(TelegramLinkCode).filter(TelegramLinkCode.user_id == user.id).delete(synchronize_session=False)
@@ -402,6 +403,7 @@ class BotSession:
             reset_chat(self.db, self.telegram_id)
         target.telegram_id = self.telegram_id
         try:
+            coins.claim_identities(self.db, target)
             self.db.commit()
         except IntegrityError:
             self.db.rollback()

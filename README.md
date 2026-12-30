@@ -113,10 +113,11 @@ Voice minutes, AI cost, and feature activity are recorded from this release onwa
 | Pro | 20 | 30 | 2 GB |
 
 - Limits are enforced on the server across the website, the Mini App and the Telegram bot. AI requests cover the assistant and the book studio. Days and months follow UTC. There are no card payments.
-- Every account gets a 30-day Pro trial. Accounts that existed before this release get 30 days from the migration. When Pro ends, no data is deleted; uploads pause while storage is over the limit.
+- Every new person gets a 30-day Pro trial. Accounts that existed before this release get 30 days from the migration. When Pro ends, no data is deleted; uploads pause while storage is over the limit.
 - Signup gives 5 coins once per person. An inviter gets 10 coins after an invited friend is active on 3 different days. Invite links are `/?ref=CODE` and `t.me/<bot>?start=ref_CODE`.
 - 50 coins buy 7 days of Pro, at most twice per calendar month. Every change is kept in the `coin_ledger` table.
-- Rewards are not repeated for the same email (ignoring `+tags` and Gmail dots), Google account or Telegram account. A web invite applies only to an account created in the last 24 hours.
+- An email (ignoring `+tags` and Gmail dots), Google account or Telegram account seen before gets neither the trial nor the signup coins again, even after the first account was deleted. Identities added later are recorded when they are added. A web invite applies only to an account created in the last 24 hours.
+- After deletion only an HMAC-SHA256 of each identity remains, in `reward_claims`. Its key is derived from `JWT_SECRET`, so migrations need the same `JWT_SECRET` as the API. Rotating `JWT_SECRET` makes earlier records unmatchable: identities of deleted or unlinked accounts can then earn the trial and coins once more. Live accounts keep their trial and are recorded again at their next sign-in or token refresh.
 - Users see this at `/coins` and with the bot commands `/coins` and `/invite`. Rules live in `backend/app/services/coins.py` and `backend/app/services/usage.py`.
 
 ## Tests

@@ -1,12 +1,13 @@
 """coins, referrals and timed Pro; existing users get 5 coins and 30 days of Pro
 
 Revision ID: c4e9a1b7d260
-Revises: a8d3e5f10c27
+Revises: a8e4f2c6b913
 Create Date: 2026-12-30 19:00:00.000000
 
 """
 
 import hashlib
+import hmac
 import secrets
 from typing import Sequence, Union
 
@@ -14,8 +15,10 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
+from app.core.config import get_settings
+
 revision: str = "c4e9a1b7d260"
-down_revision: Union[str, Sequence[str], None] = "a8d3e5f10c27"
+down_revision: Union[str, Sequence[str], None] = "a8e4f2c6b913"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -32,7 +35,8 @@ def _user(name: str, **kwargs) -> sa.Column:
 
 # Frozen copy of app.services.coins identity hashing.
 def _hash(kind: str, value: str) -> str:
-    return hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
+    key = hmac.new(get_settings().jwt_secret.encode(), b"leo:reward-claims:v1", hashlib.sha256).digest()
+    return hmac.new(key, f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
 def _email(email: str) -> str:
@@ -105,6 +109,7 @@ def upgrade() -> None:
         sa.text("SELECT user_id, provider, provider_user_id FROM user_auth_accounts")
     ):
         accounts.setdefault(user_id, []).append(_hash(provider, subject))
+    # Every pre-launch account gets the bonus and trial, even when two share an email alias.
     for user_id, email, telegram_id in users:
         code = "".join(secrets.choice(ALPHABET) for _ in range(10))
         bind.execute(

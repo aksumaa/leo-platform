@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from uuid import UUID
 
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models import CoinEntry, PendingReferral, Referral, RewardClaim, User, UserAuthAccount, Wallet
 from app.services.metering import request_referral
 from app.services.transcription import TranscriptionError
@@ -56,8 +59,15 @@ def normalize_email(email: str) -> str:
     return f"{local}@{domain}"
 
 
+@lru_cache(maxsize=4)
+def _identity_key(secret: str) -> bytes:
+    # Domain-separated from token signing. Rotating JWT_SECRET orphans claims of deleted accounts.
+    return hmac.new(secret.encode(), b"leo:reward-claims:v1", hashlib.sha256).digest()
+
+
 def identity_hash(kind: str, value: str) -> str:
-    return hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
+    key = _identity_key(get_settings().jwt_secret)
+    return hmac.new(key, f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
 def identities(db: Session, user: User) -> set[str]:
@@ -117,21 +127,23 @@ def _existing(db: Session, key: str) -> CoinEntry | None:
 
 
 def ensure_wallet(db: Session, user: User) -> Wallet:
-    """Create the wallet with the trial and signup bonus once. Commits when it creates one."""
+    """Create the wallet once. A known identity gets neither the trial nor the bonus. Commits on create."""
     wallet = db.get(Wallet, user.id)
     if wallet is not None:
         return wallet
     _lock_claims(db)
     created = db.execute(
         insert(Wallet)
-        .values(user_id=user.id, balance=0, referral_code=new_code(), pro_until=now() + timedelta(days=TRIAL_DAYS))
+        .values(user_id=user.id, balance=0, referral_code=new_code())
         .on_conflict_do_nothing(index_elements=["user_id"])
         .returning(Wallet.user_id)
     ).scalar_one_or_none()
     wallet = _lock(db, user.id)
     if created is not None:
         hashes = identities(db, user)
-        if hashes and not _claims(db, "signup", hashes):
+        # Claims this same account recorded before its wallet existed do not count against it.
+        if hashes and all(claim.user_id == user.id for claim in _claims(db, "signup", hashes)):
+            wallet.pro_until = now() + timedelta(days=TRIAL_DAYS)
             _post(db, wallet, SIGNUP_BONUS, "signup", f"signup:{user.id}")
         _claim(db, "signup", hashes, user.id)
     db.commit()
@@ -266,10 +278,33 @@ def sync(db: Session, user: User, *, check_identities: bool = False) -> Wallet:
     if check_identities:
         hashes = identities(db, user)
         if len(_claims(db, "signup", hashes)) < len(hashes):
-            _claim(db, "signup", hashes, user.id)
+            claim_identities(db, user)
             db.commit()
     record_activity(db, user)
     return wallet
+
+
+def claim_identities(db: Session, user: User) -> None:
+    """Record every identity of the account. The caller commits.
+
+    Takes no global lock, because callers may already hold the user row.
+    """
+    db.flush()
+    hashes = identities(db, user)
+    _claim(db, "signup", hashes, user.id)
+    referred = db.query(Referral.id).filter(
+        Referral.invitee_id == user.id, Referral.status.in_(("pending", "rewarded"))
+    ).first()
+    if referred:
+        _claim(db, "referral", hashes, user.id)
+    if user.telegram_id is not None:
+        # Drop a bot invite that can no longer apply, so its raw Telegram id is not kept.
+        stale = db.query(PendingReferral).filter(PendingReferral.telegram_id == user.telegram_id)
+        if now() - user.created_at <= BOT_ATTACH_WINDOW:
+            stale = stale.filter(
+                (PendingReferral.created_at > user.created_at) | (PendingReferral.created_at < now() - PENDING_TTL)
+            )
+        stale.delete(synchronize_session=False)
 
 
 def _month_start() -> datetime:

@@ -198,7 +198,10 @@ def add_credentials(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     user.email = email
     user.password_hash = hash_password(payload.password)
+    from app.services import coins
+
     try:
+        coins.claim_identities(db, user)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -417,6 +420,9 @@ def google_callback(
             )
             _ensure_dashboard(db, user)
             db.add(UserAuthAccount(user_id=user.id, provider="google", provider_user_id=identity["sub"]))
+            from app.services import coins
+
+            coins.claim_identities(db, user)
             db.commit()
             db.refresh(user)
             handoff = _encode_oauth_cookie(cfg, {"type": "google_login", "user_id": str(user.id)}, OAUTH_HANDOFF_TTL)
@@ -495,6 +501,9 @@ def google_link(
     )
     if existing_account is None:
         db.add(UserAuthAccount(user_id=user.id, provider="google", provider_user_id=sub))
+        from app.services import coins
+
+        coins.claim_identities(db, user)
     elif existing_account.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This Google account is already linked")
     _ensure_dashboard(db, user)

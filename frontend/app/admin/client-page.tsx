@@ -704,7 +704,7 @@ function CoinsOverview({ onExpired }: { onExpired: () => void }) {
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{holder.full_name}</span>
-                  <span className="block truncate text-xs text-muted">{holder.email}</span>
+                  <span className="block truncate text-xs text-muted">{holder.email ?? t.miniApp.noEmail}</span>
                 </span>
                 <span className="shrink-0 font-semibold">{holder.balance}</span>
               </button>
