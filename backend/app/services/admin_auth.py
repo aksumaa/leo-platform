@@ -1,4 +1,4 @@
-"""Login for the single admin: password plus a TOTP code, both configured in the environment."""
+"""Login for the single admin: Google, or a password plus a TOTP code configured in the environment."""
 
 from __future__ import annotations
 
@@ -134,6 +134,12 @@ def login(db: Session, email: str, password: str, code: str) -> tuple[str, datet
 
 
 def find_session(db: Session, token: str | None) -> AdminSession:
+    if token and token.startswith("cookie:"):
+        token = None
+    return _find(db, token)
+
+
+def _find(db: Session, token: str | None) -> AdminSession:
     require_configured()
     session = (
         db.query(AdminSession).filter(AdminSession.token_hash == hash_token(token)).one_or_none() if token else None
@@ -145,3 +151,35 @@ def find_session(db: Session, token: str | None) -> AdminSession:
     ):
         raise AdminError(401, "admin_unauthorized", "Admin sign-in required")
     return session
+
+
+GOOGLE_SESSION = timedelta(days=7)
+# Hashed with a prefix, so a cookie session is never accepted as a bearer token.
+_COOKIE_SCOPE = "cookie:"
+
+
+def google_login(db: Session, verified_email: str | None) -> str | None:
+    """Open a 7-day session when Google verified the admin's email. Otherwise record the refusal."""
+    require_configured()
+    expected = get_settings().admin_email.strip().lower()
+    if not verified_email or not _same(verified_email.strip().lower(), expected):
+        audit(db, "login_google_failed")
+        db.commit()
+        return None
+    now = datetime.now(UTC)
+    token = secrets.token_urlsafe(48)
+    db.query(AdminSession).filter(AdminSession.expires_at <= now).delete(synchronize_session=False)
+    db.add(
+        AdminSession(
+            token_hash=hash_token(_COOKIE_SCOPE + token),
+            credentials_tag=_credentials_tag(),
+            expires_at=now + GOOGLE_SESSION,
+        )
+    )
+    audit(db, "login_google")
+    db.commit()
+    return token
+
+
+def find_cookie_session(db: Session, token: str) -> AdminSession:
+    return _find(db, _COOKIE_SCOPE + token)

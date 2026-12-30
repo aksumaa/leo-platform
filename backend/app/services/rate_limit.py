@@ -74,3 +74,14 @@ def client_ip(request: Request) -> str:
         # One IPv6 customer usually controls a whole /64.
         return str(ipaddress.ip_network(f"{address}/64", strict=False))
     return str(address)
+
+
+def consume(db: Session, key: str) -> bool:
+    """Remove one live entry for this key and commit. True for exactly one caller."""
+    removed = (
+        db.query(RateLimitEvent)
+        .filter(RateLimitEvent.key_hash == _hash(key), RateLimitEvent.expires_at > datetime.now(UTC))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return removed == 1

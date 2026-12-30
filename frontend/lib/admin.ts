@@ -95,13 +95,15 @@ export function setAdminToken(token: string | null): void {
 
 /** Separate from apiFetch so the admin session never mixes with a user session. */
 export async function adminFetch<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+  // The server requires this header with the session cookie, which blocks cross-site requests.
+  const headers: Record<string, string> = { "X-LEO-Admin": "1" };
   const token = getAdminToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(`${API_URL}/api/admin${path}`, {
     method,
     headers,
+    credentials: "include",
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -112,6 +114,8 @@ export async function adminFetch<T>(path: string, method = "GET", body?: unknown
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
+
+export const ADMIN_GOOGLE_URL = `${API_URL}/api/admin/google/start`;
 
 export function formatCost(value: number): string {
   return `$${value > 0 && value < 1 ? value.toFixed(4) : value.toFixed(2)}`;
