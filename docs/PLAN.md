@@ -184,7 +184,8 @@ Admin panel `/admin` da bor (#15, #21, #24). Interfeys o‘zbek, rus va ingliz t
 
 Kodda bor:
 
-- Bitta admin, oddiy hisoblardan alohida. Parol va 6 xonali 2FA kodi. Sessiya 60 daqiqa, 5 xato urinishdan keyin 15 daqiqa blok. `ADMIN_EMAIL`, `ADMIN_PASSWORD` va `ADMIN_TOTP_SECRET` sozlanmaguncha panel o‘chiq.
+- Bitta admin, oddiy hisoblardan alohida. Google orqali kirish: faqat tasdiqlangan pochtasi `ADMIN_EMAIL` ga teng hisob kiradi, sessiya 7 kun saqlanadi va chiqishda bekor qilinadi. Bu yo‘l 2FA kodini so‘ramaydi, shuning uchun Google hisobining o‘zida 2 bosqichli tekshiruv yoqilgan bo‘lishi kerak.
+- Zaxira yo‘l: parol va 6 xonali 2FA kodi. Sessiya 60 daqiqa, 5 xato urinishdan keyin 15 daqiqa blok. `ADMIN_EMAIL`, `ADMIN_PASSWORD` va `ADMIN_TOTP_SECRET` sozlanmaguncha panel o‘chiq.
 - Userlar: qidiruv, filtr, saralash, tarif, ovoz daqiqalari, yuklamalar, kontent soni va taxminiy AI xarajati.
 - Amallar: Pro ni qo‘lda berish (muddatsiz) va olib qo‘yish, hisobni bloklash va ochish. Bloklangan userning ma’lumoti saqlanadi.
 - Coin: balanslar, tarix, takliflar va sabab ko‘rsatib qo‘lda tuzatish.

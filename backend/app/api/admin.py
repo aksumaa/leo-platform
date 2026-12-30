@@ -4,12 +4,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
+from app.api import admin_google
 from app.core.database import get_db
 from app.models import (
     AdminAuditLog,
@@ -53,17 +54,30 @@ class BlockChange(BaseModel):
 
 
 def require_admin(
+    request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> AdminSession:
     response.headers["Cache-Control"] = "no-store"
+    if credentials is None:
+        session = admin_google.cookie_session(request, db)
+        if session is not None:
+            return session
     return admin_auth.find_session(db, credentials.credentials if credentials else None)
 
 
 @router.get("/status")
-def status() -> dict:
-    return {"configured": admin_auth.admin_configured()}
+def status(request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    if not admin_auth.admin_configured():
+        return {"configured": False}
+    return {"configured": True, "google": admin_google.available(), "signed_in": admin_google.signed_in(request, db)}
+
+
+@router.get("/google/start")
+def google_start(request: Request, db: Session = Depends(get_db)):
+    return admin_google.start(request, db)
 
 
 @router.post("/login")
@@ -74,7 +88,8 @@ def login(payload: AdminLogin, response: Response, db: Session = Depends(get_db)
 
 
 @router.post("/logout", status_code=204)
-def logout(session: AdminSession = Depends(require_admin), db: Session = Depends(get_db)) -> None:
+def logout(response: Response, session: AdminSession = Depends(require_admin), db: Session = Depends(get_db)) -> None:
+    response.delete_cookie(admin_google.SESSION_COOKIE, path="/api")
     db.delete(session)
     admin_auth.audit(db, "logout")
     db.commit()

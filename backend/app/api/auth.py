@@ -337,7 +337,12 @@ def google_callback(
     error: str | None = None,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
+    from app.api import admin_google
     from app.api.account import finish_google
+
+    admin = admin_google.finish(request, db, code, state, error)
+    if admin is not None:
+        return admin
 
     reauth = finish_google(request, db, code, state, error)
     if reauth is not None:

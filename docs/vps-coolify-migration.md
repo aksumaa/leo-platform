@@ -93,6 +93,8 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `ADMIN_PASSWORD` | Yes (for admin) | Unique password, at least 16 characters |
 | `ADMIN_TOTP_SECRET` | Yes (for admin) | Base32 TOTP secret; setup steps in `README.md` |
 
+With Google OAuth configured, the Google account whose verified email equals `ADMIN_EMAIL` can also sign in. It reuses `GOOGLE_REDIRECT_URI`, and its session lasts 7 days. Serve the site and the API on the same site so the browser sends the session cookie.
+
 ### SMTP (Optional, for password reset)
 | Variable | Required | Value / Notes |
 | --- | --- | --- |

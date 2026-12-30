@@ -11,6 +11,7 @@ import { LoadingState, Notice } from "@/components/ui/empty-state";
 import { Field, Input, Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import {
+  ADMIN_GOOGLE_URL,
   adminFetch,
   formatBytes,
   formatCost,
@@ -57,12 +58,21 @@ export default function AdminPage() {
   const [screen, setScreen] = useState<Screen>("loading");
   const [attempt, setAttempt] = useState(0);
   const [expired, setExpired] = useState(false);
+  const [google, setGoogle] = useState(false);
+  const [denied, setDenied] = useState(false);
 
   useEffect(() => {
     let live = true;
-    adminFetch<{ configured: boolean }>("/status")
-      .then(({ configured }) => {
-        if (live) setScreen(!configured ? "setup" : getAdminToken() ? "panel" : "login");
+    adminFetch<{ configured: boolean; google?: boolean; signed_in?: boolean }>("/status")
+      .then(({ configured, google, signed_in }) => {
+        if (!live) return;
+        setGoogle(Boolean(google));
+        if (new URLSearchParams(window.location.search).has("google")) {
+          setDenied(true);
+          window.history.replaceState(null, "", "/admin");
+        }
+        if (signed_in) setAdminToken(null);
+        setScreen(!configured ? "setup" : signed_in || getAdminToken() ? "panel" : "login");
       })
       .catch(() => {
         if (live) setScreen("error");
@@ -74,13 +84,22 @@ export default function AdminPage() {
 
   const endSession = useCallback((wasExpired: boolean) => {
     setAdminToken(null);
+    setDenied(false);
     setExpired(wasExpired);
     setScreen("login");
   }, []);
   const onExpired = useCallback(() => endSession(true), [endSession]);
 
   async function signOut() {
-    await adminFetch("/logout", "POST").catch(() => undefined);
+    try {
+      await adminFetch("/logout", "POST");
+    } catch (err) {
+      // A cookie session stays valid until the server revokes it.
+      if (!getAdminToken() && !(err instanceof ApiError && err.status === 401)) {
+        toast(a.failed, { tone: "danger" });
+        return;
+      }
+    }
     endSession(false);
   }
 
@@ -112,6 +131,8 @@ export default function AdminPage() {
         {screen === "login" ? (
           <Login
             expired={expired}
+            google={google}
+            denied={denied}
             onDone={(token) => {
               setAdminToken(token);
               setExpired(false);
@@ -172,7 +193,17 @@ function Setup() {
   );
 }
 
-function Login({ expired, onDone }: { expired: boolean; onDone: (token: string) => void }) {
+function Login({
+  expired,
+  google,
+  denied,
+  onDone,
+}: {
+  expired: boolean;
+  google: boolean;
+  denied: boolean;
+  onDone: (token: string) => void;
+}) {
   const a = useApp().t.admin;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -197,8 +228,17 @@ function Login({ expired, onDone }: { expired: boolean; onDone: (token: string) 
 
   return (
     <form onSubmit={submit} className="panel grid w-full max-w-md gap-4 p-6">
-      <p className="text-sm leading-6 text-muted">{a.loginBody}</p>
       {expired ? <Notice>{a.expired}</Notice> : null}
+      {denied ? <ErrorText>{a.googleDenied}</ErrorText> : null}
+      {google ? (
+        <>
+          <Button type="button" onClick={() => window.location.assign(ADMIN_GOOGLE_URL)}>
+            {a.googleSignIn}
+          </Button>
+          <p className="border-t border-line pt-4 text-sm font-medium text-ink">{a.orPassword}</p>
+        </>
+      ) : null}
+      <p className="text-sm leading-6 text-muted">{a.loginBody}</p>
       <Field label={a.email}>
         <Input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
@@ -223,7 +263,7 @@ function Login({ expired, onDone }: { expired: boolean; onDone: (token: string) 
         />
       </Field>
       {error ? <ErrorText>{a[error]}</ErrorText> : null}
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" variant={google ? "secondary" : "primary"} disabled={busy}>
         {busy ? a.signingIn : a.signIn}
       </Button>
     </form>
