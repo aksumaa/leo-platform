@@ -111,7 +111,7 @@ The admin panel lives at `/admin` and stays off until it is configured. The sing
 
 When Google OAuth is configured, `/admin` also offers **Sign in with Google**. It reuses `GOOGLE_REDIRECT_URI` and needs no extra settings. Only a Google account whose verified email equals `ADMIN_EMAIL` gets in; everyone else sees the same "No access" message. This flow never creates a LEO user or a user session, and a user session never opens `/admin`. The session lasts 7 days in a Secure, HttpOnly cookie, is revoked on sign-out, and requires the `X-LEO-Admin` header against cross-site requests. Google sign-in skips the authenticator code, so turn on 2-step verification for that Google account. Password and code remain as a fallback.
 
-Password sessions last 60 minutes. Five failed sign-ins lock admin sign-in for 15 minutes. Changing any of the three values and redeploying ends existing sessions; remove them to turn the panel off.
+Password sessions last 60 minutes. Five failed password sign-ins lock password sign-in for 15 minutes. Changing any of the three values and redeploying ends existing sessions; remove them to turn the panel off.
 
 The panel shows account details and counts only. It never returns passwords or note content. Pro granted by an admin has no end date and applies the Pro limits. Removing Pro also ends any trial or coin-bought days. The Coins tab and each user's page show balances, the coin ledger and referrals; a manual adjustment needs a reason, which the user can see. Blocking a user signs them out and stops their access to the site and the Telegram bot; their data is kept. Plan changes, coin adjustments, blocks, and admin sign-ins go to the admin log.
 

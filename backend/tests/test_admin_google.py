@@ -128,3 +128,12 @@ def test_csrf_and_session_separation(client, configured, google_idp, auth_header
 
 def test_password_fallback_still_works(client, configured, google_idp):  # noqa: F811
     assert login(client).status_code == 200
+
+
+def test_user_account_with_admin_email_has_no_admin_access(client, configured):  # noqa: F811
+    body = {"email": EMAIL, "password": "password123", "full_name": "Same Email"}
+    response = client.post("/api/auth/register", json=body)
+    assert response.status_code == 201, response.text
+    headers = {**H, "Authorization": f"Bearer {response.json()['access_token']}"}
+    assert client.get("/api/admin/overview", headers=headers).status_code == 401
+    assert client.get("/api/admin/status", headers=headers).json()["signed_in"] is False
