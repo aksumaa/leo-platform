@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
@@ -14,6 +14,26 @@ import { RetryNotice } from "@/components/ui/timeout-notice";
 import { API_URL, ApiError, apiFetch } from "@/lib/client";
 import { returnPath } from "@/lib/sharing";
 import { isTelegramMiniApp } from "@/lib/telegram";
+
+function subscribeMiniApp() {
+  return () => {};
+}
+
+function googleErrorMessage(
+  code: string | null,
+  copy: {
+    googleCancelled: string;
+    googleStateInvalid: string;
+    googleUnavailable: string;
+    googleFailed: string;
+  },
+): string | null {
+  if (!code) return null;
+  if (code === "cancelled") return copy.googleCancelled;
+  if (code === "invalid_state") return copy.googleStateInvalid;
+  if (code === "unavailable" || code === "link_unavailable") return copy.googleUnavailable;
+  return copy.googleFailed;
+}
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -42,14 +62,10 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const [linkPassword, setLinkPassword] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
-  const [inMiniApp, setInMiniApp] = useState(false);
+  const inMiniApp = useSyncExternalStore(subscribeMiniApp, isTelegramMiniApp, () => false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<AuthFailure | null>(null);
   const score = useMemo(() => passwordScore(password), [password]);
-
-  useEffect(() => {
-    setInMiniApp(isTelegramMiniApp());
-  }, []);
 
   useEffect(() => {
     if (!ready || !user) return;
@@ -58,6 +74,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
 
   const googleState = searchParams.get("google");
   const googleError = searchParams.get("google_error");
+  const googleQueryError = googleErrorMessage(googleError, t.auth);
   const googleSessionStarted = useRef(false);
   const acceptAuthTokensRef = useRef(acceptAuthTokens);
   const routerRef = useRef(router);
@@ -67,14 +84,6 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     routerRef.current = router;
     tRef.current = t;
   });
-
-  useEffect(() => {
-    if (!googleError) return;
-    if (googleError === "cancelled") setError(t.auth.googleCancelled);
-    else if (googleError === "invalid_state") setError(t.auth.googleStateInvalid);
-    else if (googleError === "unavailable" || googleError === "link_unavailable") setError(t.auth.googleUnavailable);
-    else setError(t.auth.googleFailed);
-  }, [googleError, t]);
 
   useEffect(() => {
     if (googleState !== "complete" || googleSessionStarted.current) return;
@@ -299,7 +308,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
               {t.auth.remember}
             </label>
           ) : null}
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error ?? googleQueryError ? <p className="text-sm text-danger">{error ?? googleQueryError}</p> : null}
           {failure ? (
             <RetryNotice
               message={failure === "timeout" ? t.app.requestTimeout : t.app.requestFailed}
@@ -308,7 +317,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
               busy={busy}
             />
           ) : null}
-          {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
+          {!(error ?? googleQueryError) && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           <Button type="submit" disabled={busy}>
             {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
             {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
