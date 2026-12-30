@@ -18,16 +18,15 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
+from app.api.account import finish_google
 from app.deps import get_current_user
 from app.models import DashboardPreference, Library, RefreshToken, User, UserAuthAccount
 from app.schemas import (
-    ForgotPasswordRequest,
     GoogleLinkRequest,
     LoginRequest,
     OnboardingCompleteRequest,
     RefreshRequest,
     RegisterRequest,
-    ResetPasswordRequest,
     TelegramMiniAppAuthRequest,
     TokenResponse,
     UserOut,
@@ -55,7 +54,7 @@ def _issue_tokens(db: Session, user: User, remember: bool = True) -> TokenRespon
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account blocked")
     user.last_active_at = datetime.now(UTC)
-    access = create_access_token(user.id)
+    access = create_access_token(user.id, user.password_hash)
     raw, token_hash, expires = create_refresh_token(settings.refresh_token_days if remember else 1)
     db.add(RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires))
     db.commit()
@@ -218,16 +217,6 @@ def complete_onboarding(
     return user_out(user)
 
 
-@router.post("/forgot-password")
-def forgot_password(_payload: ForgotPasswordRequest) -> dict:
-    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
-
-
-@router.post("/reset-password")
-def reset_password(_payload: ResetPasswordRequest) -> dict:
-    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=PASSWORD_RESET_UNAVAILABLE)
-
-
 OAUTH_STATE_COOKIE = "leo_google_state"
 OAUTH_HANDOFF_COOKIE = "leo_google_handoff"
 OAUTH_STATE_TTL = timedelta(minutes=10)
@@ -296,6 +285,9 @@ def google_callback(
     error: str | None = None,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
+    reauth = finish_google(request, db, code, state, error)
+    if reauth is not None:
+        return reauth
     cfg = get_settings()
     if not cfg.google_oauth_configured or not cfg.google_redirect_uri:
         resp = _login_redirect(cfg, google_error="unavailable")
