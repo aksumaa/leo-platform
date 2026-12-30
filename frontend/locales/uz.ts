@@ -1,4 +1,5 @@
 import { adminUz } from "./admin";
+import { miniAppUz } from "./mini-app";
 import { purposeUz } from "./purpose";
 import { sharingUz } from "./sharing";
 import type { Dictionary } from "./en";
@@ -563,6 +564,7 @@ export const uz: Dictionary = {
   },
   purpose: purposeUz,
   admin: adminUz,
+  miniApp: miniAppUz,
   sharing: sharingUz,
   types: {
     note: "Eslatmalar",

@@ -44,7 +44,7 @@ TEXTS = {
         "settings_button": "Sozlamalar",
         "help": (
             "LEO botidan foydalanish:\n\n"
-            "📝 Matn yuboring: u yozuv sifatida saqlanadi.\n"
+            "📝 Matn yuboring: u saqlanadi va javon tanlashingiz mumkin.\n"
             "🎙 Ovozli xabar yuboring: matnga aylantirilib saqlanadi.\n"
             "🧠 /ask yoki «AI yordamchi»: yozuvlaringiz haqida savol bering.\n"
             "⚙️ /settings: tilni o'zgartiring.\n"
@@ -54,9 +54,7 @@ TEXTS = {
         "language_saved": "Til o'zbek tiliga o'zgartirildi.",
         "link_needed": (
             "Avval LEO hisobingizni ulang.\n"
-            "1. LEO'ni oching va tizimga kiring.\n"
-            "2. Sozlamalar sahifasida «Telegramni ulash» tugmasini bosing.\n"
-            "3. Ochilgan havola orqali botga qayting.\n\n"
+            "Pastdagi tugma orqali LEO'ni oching va hisob yarating yoki mavjud hisobingizga kiring.\n\n"
             "{url}"
         ),
         "linked": "Telegram LEO hisobingizga ulandi ✅ Endi matn yoki ovozli xabar yuborishingiz mumkin.",
@@ -96,7 +94,7 @@ TEXTS = {
         "settings_button": "Настройки",
         "help": (
             "Как пользоваться ботом LEO:\n\n"
-            "📝 Отправьте текст: он сохранится как заметка.\n"
+            "📝 Отправьте текст: он сохранится, и вы сможете выбрать полку.\n"
             "🎙 Отправьте голосовое сообщение: оно будет переведено в текст и сохранено.\n"
             "🧠 /ask или «AI-помощник»: задайте вопрос о своих заметках.\n"
             "⚙️ /settings: сменить язык.\n"
@@ -106,9 +104,7 @@ TEXTS = {
         "language_saved": "Язык изменён на русский.",
         "link_needed": (
             "Сначала подключите аккаунт LEO.\n"
-            "1. Откройте LEO и войдите.\n"
-            "2. На странице настроек нажмите «Подключить Telegram».\n"
-            "3. Вернитесь в бот по открывшейся ссылке.\n\n"
+            "Откройте LEO кнопкой ниже и создайте аккаунт или войдите в существующий.\n\n"
             "{url}"
         ),
         "linked": "Telegram подключён к вашему аккаунту LEO ✅ Теперь можно отправлять текст или голосовые сообщения.",
@@ -148,7 +144,7 @@ TEXTS = {
         "settings_button": "Settings",
         "help": (
             "How to use the LEO bot:\n\n"
-            "📝 Send text: it is saved as a note.\n"
+            "📝 Send text: it is saved and you can choose a shelf.\n"
             "🎙 Send a voice message: it is turned into text and saved.\n"
             "🧠 /ask or \"AI assistant\": ask a question about your notes.\n"
             "⚙️ /settings: change the language.\n"
@@ -158,9 +154,7 @@ TEXTS = {
         "language_saved": "The language is now English.",
         "link_needed": (
             "Connect your LEO account first.\n"
-            "1. Open LEO and sign in.\n"
-            "2. On the Settings page, press \"Connect Telegram\".\n"
-            "3. Return to the bot through the link that opens.\n\n"
+            "Open LEO with the button below and create an account or sign in to your existing one.\n\n"
             "{url}"
         ),
         "linked": "Telegram is connected to your LEO account ✅ You can now send text or voice messages.",
@@ -186,3 +180,72 @@ TEXTS = {
         "blocked": "Your account has been blocked.",
     },
 }
+
+SHELF_TEXTS = {
+    "en": {
+        "choose_shelf": "Choose a shelf, or leave it in Inbox.",
+        "choose_other": "It is in {shelf}. Choose another shelf:",
+        "change_shelf": "Change shelf",
+        "shelf_too_long": "That name is too long. Send up to {limit} characters.",
+        "new_shelf": "+ New shelf",
+        "shelf_name": "Send a name for the new shelf.",
+        "cancel": "Cancel",
+        "saved_to": "Saved to {shelf}",
+        "open_note": "Open",
+        "undo": "Undo",
+        "always_here": "Always save here",
+        "default_set": "New notes will always be saved to {shelf}.",
+        "default_is": "Notes are always saved to {shelf}.",
+        "default_clear": "Ask each time",
+        "default_cleared": "New notes will go to Inbox and I'll ask where to put them.",
+        "undone": "Moved back to {shelf}.",
+        "inbox": "Inbox",
+        "shelf_unavailable": "This note or shelf is no longer available.",
+        "shared_mark": "👥 {shelf}",
+    },
+    "ru": {
+        "choose_shelf": "Выберите полку или оставьте заметку во «Входящих».",
+        "choose_other": "Сейчас заметка в «{shelf}». Выберите другую полку:",
+        "change_shelf": "Сменить полку",
+        "shelf_too_long": "Слишком длинное название. Отправьте не больше {limit} символов.",
+        "new_shelf": "+ Новая полка",
+        "shelf_name": "Отправьте название новой полки.",
+        "cancel": "Отмена",
+        "saved_to": "Сохранено в «{shelf}»",
+        "open_note": "Открыть",
+        "undo": "Отменить",
+        "always_here": "Всегда сохранять сюда",
+        "default_set": "Новые заметки будут всегда сохраняться в «{shelf}».",
+        "default_is": "Заметки всегда сохраняются в «{shelf}».",
+        "default_clear": "Спрашивать каждый раз",
+        "default_cleared": "Новые заметки будут попадать во «Входящие», и я спрошу, куда их положить.",
+        "undone": "Возвращено в «{shelf}».",
+        "inbox": "Входящие",
+        "shelf_unavailable": "Эта заметка или полка больше недоступна.",
+        "shared_mark": "👥 {shelf}",
+    },
+    "uz": {
+        "choose_shelf": "Javonni tanlang yoki yozuvni «Kiruvchi»da qoldiring.",
+        "choose_other": "Yozuv hozir «{shelf}» javonida. Boshqa javonni tanlang:",
+        "change_shelf": "Javonni almashtirish",
+        "shelf_too_long": "Nom juda uzun. {limit} tagacha belgi yuboring.",
+        "new_shelf": "+ Yangi javon",
+        "shelf_name": "Yangi javon nomini yuboring.",
+        "cancel": "Bekor qilish",
+        "saved_to": "«{shelf}» javoniga saqlandi",
+        "open_note": "Ochish",
+        "undo": "Qaytarish",
+        "always_here": "Doim shu yerga saqlash",
+        "default_set": "Yangi yozuvlar doim «{shelf}» javoniga saqlanadi.",
+        "default_is": "Yozuvlar doim «{shelf}» javoniga saqlanadi.",
+        "default_clear": "Har safar so'rash",
+        "default_cleared": "Yangi yozuvlar «Kiruvchi»ga tushadi va ularni qayerga qo'yishni so'rayman.",
+        "undone": "«{shelf}» javoniga qaytarildi.",
+        "inbox": "Kiruvchi",
+        "shelf_unavailable": "Bu yozuv yoki javon endi mavjud emas.",
+        "shared_mark": "👥 {shelf}",
+    },
+}
+
+for _language, _texts in SHELF_TEXTS.items():
+    TEXTS[_language].update(_texts)

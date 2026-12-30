@@ -1,4 +1,5 @@
 import { adminRu } from "./admin";
+import { miniAppRu } from "./mini-app";
 import { purposeRu } from "./purpose";
 import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
@@ -563,6 +564,7 @@ export const ru: Dictionary = {
   },
   purpose: purposeRu,
   admin: adminRu,
+  miniApp: miniAppRu,
   sharing: sharingRu,
   types: {
     note: "Заметки",

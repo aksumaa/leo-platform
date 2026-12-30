@@ -1,4 +1,5 @@
 import { adminEn } from "./admin";
+import { miniAppEn } from "./mini-app";
 import { purposeEn } from "./purpose";
 import { sharingEn } from "./sharing";
 export const en = {
@@ -561,6 +562,7 @@ export const en = {
   },
   purpose: purposeEn,
   admin: adminEn,
+  miniApp: miniAppEn,
   sharing: sharingEn,
   types: {
     note: "Notes",

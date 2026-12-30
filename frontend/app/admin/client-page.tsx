@@ -496,7 +496,7 @@ function Users({ onExpired }: { onExpired: () => void }) {
                 >
                   <span className="col-span-2 grid min-w-0 gap-1 sm:col-span-3 lg:col-span-1">
                     <span className="truncate font-medium text-navy">{user.full_name}</span>
-                    <span className="truncate text-sm text-muted">{user.email}</span>
+                    <span className="truncate text-sm text-muted">{user.email ?? t.miniApp.noEmail}</span>
                     <Badges user={user} />
                   </span>
                   <Fact name={a.registered} value={formatDate(user.created_at, locale)} />
@@ -535,7 +535,7 @@ function UserDetail({ id, onBack, onExpired }: { id: string; onBack: () => void;
     if (!data) return;
     const ok = await confirmAction({
       title: action,
-      body: fill(body, { email: data.email }),
+      body: fill(body, { email: data.email ?? data.full_name }),
       confirmLabel: action,
       cancelLabel: a.cancel,
     });
@@ -567,7 +567,7 @@ function UserDetail({ id, onBack, onExpired }: { id: string; onBack: () => void;
           <section className="panel grid gap-4 p-5">
             <div className="grid gap-1">
               <h2 className="text-xl font-semibold break-words text-navy">{data.full_name}</h2>
-              <p className="text-sm break-all text-muted">{data.email}</p>
+              <p className="text-sm break-all text-muted">{data.email ?? t.miniApp.noEmail}</p>
               <Badges user={data} />
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

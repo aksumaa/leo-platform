@@ -1,22 +1,26 @@
 # LEO progress
 
-Updated 2026-12-30. PRs #13-#15 live. Coins and Pro limits on branch `cursor/coins-pro-limits-6511`.
+Updated 2026-12-30. Approved merge order: #19, #21, #22. Backup `backup-before-coins` taken.
 
 ## Phases (current order)
 - [x] 0 Audit (reused earlier audits, filled gaps)
 - [x] 1 Model migration: merged in PR #14; production switch pending (user sets env)
 - [x] 5 Admin panel (chosen by the user to come next): merged in PR #15; live /admin is configured
-- [ ] Coins and Pro limits: built, waiting for DB backup and OK to merge
+- [ ] Coins and Pro limits: PR #21 approved, merges after #19 is live
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
 - [ ] 4 Landing, pricing "Coming soon", draft privacy and terms, logo
 - [ ] 6 Security, limits, monitoring, backup; 7 docs/ROADMAP.md and docs/OPERATIONS.md; 8 Uzbek explainer video, then GO / NO-GO
 
-## Coins checklist
-- [x] Backend: migration `c4e9a1b7d260`, ledger, referrals, trial, server limits, bot `/coins` and `/invite`
+## Telegram shelves and Mini App login (PR #19)
+- [x] Bot shelf choice, Mini App sign-up and linking, credentials form; migration `a8e4f2c6b913`
+
+## Coins checklist (PR #21)
+- [x] Backend: migration `c4e9a1b7d260` after `a8e4f2c6b913`, ledger, referrals, trial, limits, bot commands
 - [x] Frontend: `/coins` for web and Mini App, admin coins, UZ, RU, EN
-- [x] Browser check and full test suite: 158 backend and 51 browser tests pass locally
-- [ ] User: Neon backup, then OK to merge
+- [x] Re-registered identities get no second trial or bonus; claims use HMAC-SHA256 keyed from `JWT_SECRET`
+- [x] Identities added later (credentials, Telegram and Google links) are claimed at once
+- [ ] Full pre-merge run and merge after #19 is live
 
 ## Audit (main 9e91247)
 | Item | Status | Evidence |
@@ -24,8 +28,8 @@ Updated 2026-12-30. PRs #13-#15 live. Coins and Pro limits on branch `cursor/coi
 | AI models | partial | Live on 2026-12-30: `gpt-4.1`, `whisper-1`, `text-embedding-3-small` |
 | AI, voice, upload | partial | Live checks passed in English; `whisper-1` rejects the `uz` hint |
 | Notes, libraries | partial | Works; app loads latest 100 notes only |
-| Google, Telegram, Mini App | partial | Local tests pass; no real login tested; Mini App loads notes once |
-| Bot library choice | missing | `backend/app/api/telegram.py` saves to Inbox only |
+| Google, Telegram, Mini App | partial | Mini App sign-up and refresh in PR #19; local tests only |
+| Bot library choice | done in PR #19 | `backend/app/services/telegram_shelves.py` |
 | Phone layout | partial | 360px checks pass; no full live pass |
 | Password change, delete account | missing | No routes in `backend/app/api/auth.py` |
 | Password reset | broken | Both reset routes always return 503 |
@@ -46,6 +50,7 @@ Updated 2026-12-30. PRs #13-#15 live. Coins and Pro limits on branch `cursor/coi
 - Admin: `backend/app/api/admin.py`, `frontend/app/admin/`; setup in `README.md`
 - Models: `backend/app/core/providers.py`, `backend/app/services/ai.py`, `backend/app/services/transcription.py`
 - `backend/app/api/auth.py`, `backend/app/api/telegram.py`, `frontend/locales/`
+- Mini App: `backend/app/api/telegram_webapp.py`, `frontend/lib/telegram.ts`, `frontend/components/auth/mini-app-sign-in.tsx`
 
 ## Corrections to the plan
 - Order changed by the user: admin panel (5), then coins. The user's coin spec overrides `docs/PLAN.md`.
@@ -54,5 +59,5 @@ Updated 2026-12-30. PRs #13-#15 live. Coins and Pro limits on branch `cursor/coi
 - `whisper-1` rejects `uz`; OpenAI publishes no `uz` support for `gpt-transcribe`.
 
 ## Next
-Merge coins after backup and OK, run live checks, then ask about phase 2. PR #19 also adds a migration.
+Once #19 is live: full test run, merge #21, live checks. Then #22.
 Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.

@@ -28,7 +28,7 @@ export interface AdminOverview {
 
 export interface AdminUser extends AdminUsage {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string;
   language: string;
   telegram_linked: boolean;

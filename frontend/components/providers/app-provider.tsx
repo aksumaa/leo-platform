@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { TimeoutNoticeHost } from "@/components/ui/timeout-notice";
+import { toast } from "@/components/ui/toast";
 import {
   ApiError,
   apiBlob,
@@ -24,7 +25,16 @@ import {
   type ApiRequestInit,
 } from "@/lib/client";
 import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
-import { getTelegramInitData, initTelegramWebApp } from "@/lib/telegram";
+import {
+  getTelegramInitData,
+  getTelegramWebApp,
+  initTelegramWebApp,
+  miniAppErrorState,
+  telegramErrorMessage,
+  webAppRequest,
+  type MiniAppState,
+  type WebAppStatus,
+} from "@/lib/telegram";
 import type {
   Book,
   Chapter,
@@ -52,7 +62,7 @@ export interface TokenResponse {
 
 interface ApiUser {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string;
   avatar: string | null;
   preferred_language: string;
@@ -187,8 +197,12 @@ interface AppContextValue {
   googleOAuthConfigured: boolean | null;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
-  signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
-  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
+  miniApp: MiniAppState | null;
+  checkMiniApp: () => Promise<void>;
+  continueWithTelegram: () => Promise<ApiUser>;
+  addCredentials: (email: string, password: string) => Promise<void>;
+  signup: (name: string, email: string, password: string, retrying?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
+  login: (email: string, password: string, remember?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
   acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
@@ -250,6 +264,17 @@ function authFailure(error: unknown): AuthFailure | null {
 
 const AppContext = createContext<AppContextValue | null>(null);
 const PREF_KEY = "leo.preferences";
+const REFOCUS_GAP_MS = 2000;
+
+/** Keep unchanged rows identical so open pages do not rerun effects keyed on them. */
+function mergeRows<T extends { id: string }>(current: T[], next: T[]): T[] {
+  const known = new Map(current.map((row) => [row.id, row]));
+  const merged = next.map((row) => {
+    const old = known.get(row.id);
+    return old && JSON.stringify(old) === JSON.stringify(row) ? old : row;
+  });
+  return merged.length === current.length && merged.every((row, index) => row === current[index]) ? current : merged;
+}
 
 function mapLibrary(item: ApiLibrary): Library {
   return {
@@ -352,6 +377,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
+  const [miniApp, setMiniApp] = useState<MiniAppState | null>(null);
   const localeRef = useRef<Locale>("en");
   const loadGeneration = useRef(0);
 
@@ -364,7 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const applyUser = useCallback((next: ApiUser) => {
     setUser({
       id: next.id,
-      email: next.email,
+      email: next.email ?? "",
       name: next.full_name,
       avatar: next.avatar,
       onboardingComplete: next.onboarding_complete,
@@ -527,11 +553,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return true;
         } catch (err) {
           if (err instanceof ApiError && err.status === 403) {
-            setError(getDictionary(localeRef.current).admin.accountBlocked);
+            setMiniApp("blocked");
             return false;
           }
-          // 404 means this Telegram user has not linked a LEO account yet; let them sign in normally.
+          // 404 means this Telegram user has not linked a LEO account yet.
           if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 503)) {
+            try {
+              const status = await webAppRequest<WebAppStatus>("status", {}, true);
+              if (cancelled) return false;
+              setMiniApp(status.linked ? "linked" : "unlinked");
+              if (!cachedLocale && (status.language === "en" || status.language === "ru" || status.language === "uz")) {
+                applyLocale(status.language);
+              }
+            } catch (statusErr) {
+              if (!cancelled) setMiniApp(err.status === 503 ? "unavailable" : miniAppErrorState(statusErr));
+            }
             return false;
           }
           throw err;
@@ -572,6 +608,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [applyLocale, applyUser, loadWorkspace, bootAttempt]);
 
+  const checkMiniApp = useCallback(async () => {
+    if (!getTelegramInitData()) return;
+    try {
+      const status = await webAppRequest<WebAppStatus>("status", {}, true);
+      setMiniApp(status.linked ? "linked" : "unlinked");
+    } catch (err) {
+      setMiniApp(miniAppErrorState(err));
+    }
+  }, []);
+
+  const latestRows = useRef({ libraries, notes, documents });
+  useEffect(() => {
+    latestRows.current = { libraries, notes, documents };
+  }, [libraries, notes, documents]);
+
+  const signedInId = user?.onboardingComplete ? user.id : null;
+  useEffect(() => {
+    const webApp = getTelegramWebApp();
+    if (!signedInId || !webApp || !getTelegramInitData()) return;
+    let active = true;
+    let last = 0;
+    // Notes sent to the bot while the Mini App was in the background.
+    const refresh = () => {
+      if (document.visibilityState === "hidden" || Date.now() - last < REFOCUS_GAP_MS) return;
+      last = Date.now();
+      const generation = loadGeneration.current;
+      const before = latestRows.current;
+      Promise.all([
+        apiFetch<ApiLibrary[]>("/api/libraries", SILENT),
+        apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100", SILENT),
+        apiFetch<ApiDocument[]>("/api/documents", SILENT),
+      ])
+        .then(([libraryRows, thoughtPage, documentRows]) => {
+          if (!active || generation !== loadGeneration.current) return;
+          // A local edit made during the request wins over this snapshot.
+          setLibraries((current) => (current === before.libraries ? mergeRows(current, libraryRows.map(mapLibrary)) : current));
+          setNotes((current) => (current === before.notes ? mergeRows(current, thoughtPage.items.map(mapNote)) : current));
+          setDocuments((current) => (current === before.documents ? mergeRows(current, documentRows.map(mapDocument)) : current));
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    webApp.onEvent?.("activated", refresh);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      webApp.offEvent?.("activated", refresh);
+    };
+  }, [signedInId]);
+
   useEffect(() => {
     if (!ready) return;
     document.documentElement.dataset.theme = theme;
@@ -594,6 +682,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         // Preferences still apply locally if the profile update fails.
       }
+    }
+  };
+
+  const linkAfterSignIn = async () => {
+    try {
+      await webAppRequest("link");
+      setMiniApp("linked");
+    } catch (err) {
+      toast(`${t.miniApp.linkFailed} ${telegramErrorMessage(err, t, t.telegram.failed)}`, { tone: "danger", duration: 8000 });
     }
   };
 
@@ -636,7 +733,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     reloadWorkspace,
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
-    signup: async (name, email, password, retrying = false) => {
+    miniApp,
+    checkMiniApp,
+    continueWithTelegram: async () => {
+      try {
+        const result = await webAppRequest<TokenResponse>("register", { language: locale });
+        setMiniApp("linked");
+        return acceptAuthTokens(result);
+      } catch (err) {
+        const state = miniAppErrorState(err);
+        if (state !== "failed") setMiniApp(state);
+        throw err;
+      }
+    },
+    addCredentials: async (email, password) => {
+      applyUser(await apiFetch<ApiUser>("/api/auth/credentials", { ...LOCAL, method: "POST", body: JSON.stringify({ email, password }) }));
+    },
+    signup: async (name, email, password, retrying = false, linkTelegram = false) => {
       setError(null);
       setSessionError(null);
       if (password.length < 8) return "passwordShort";
@@ -663,6 +776,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         }
         setTokens(result.access_token, result.refresh_token, true);
+        if (linkTelegram) await linkAfterSignIn();
         applyUser(result.user);
         void loadWorkspace();
         return result.user;
@@ -675,7 +789,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return "invalid";
       }
     },
-    login: async (email, password, remember = true) => {
+    login: async (email, password, remember = true, linkTelegram = false) => {
       setError(null);
       setSessionError(null);
       try {
@@ -685,6 +799,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ email, password, remember }),
         });
         setTokens(result.access_token, result.refresh_token, remember);
+        if (linkTelegram) await linkAfterSignIn();
         applyUser(result.user);
         void loadWorkspace();
         return result.user;
@@ -713,6 +828,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Clear the local session even if the revoke call fails.
       }
       clearTokens();
+      setMiniApp(null);
       loadGeneration.current += 1;
       setWorkspaceLoading(false);
       setError(null);
