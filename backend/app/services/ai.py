@@ -83,6 +83,12 @@ def _rejection(response: httpx.Response) -> HTTPException:
 def _chat(model: str, messages: list[dict[str, str]], temperature: float | None) -> httpx.Response:
     settings = get_settings()
     body: dict = {"model": model, "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages]}
+    if model.rsplit("/", 1)[-1].lower().startswith("gpt-6-luna"):
+        if provider_label(settings.ai_base_url) == "openai":
+            # Luna reasons by default and accepts temperature only with reasoning off.
+            body["reasoning_effort"] = "none"
+        else:
+            temperature = None
     if temperature is not None:
         body["temperature"] = temperature
     try:
