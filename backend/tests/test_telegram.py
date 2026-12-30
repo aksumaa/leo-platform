@@ -1,3 +1,4 @@
+from app.services.usage import PLAN_LIMITS
 import hashlib
 import hmac
 import itertools
@@ -309,8 +310,8 @@ def test_duplicate_updates_are_ignored(bot, client, auth_headers):
 
 
 def test_bot_applies_daily_limits(bot, client, auth_headers, monkeypatch):
-    monkeypatch.setattr(bot.settings, "assistant_daily_limit", 1)
-    monkeypatch.setattr(bot.settings, "transcription_daily_limit", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "assistant", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "transcription", 1)
     chat = bot.link(auth_headers)
     bot.send(chat, "Orchard plan")
     assert bot.send(chat, "/ask orchard")[0]["text"].startswith("Found it")

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import admin, assistant, auth, books, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, thoughts, voice
+from app.api import admin, assistant, auth, books, coins, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, thoughts, voice
 from app.core.config import get_settings
 from app.core.redis import get_redis
 from app.services.admin_auth import AdminError
@@ -74,6 +74,7 @@ app.include_router(graph.router, prefix=prefix)
 app.include_router(voice.router, prefix=prefix)
 app.include_router(telegram.router, prefix=prefix)
 app.include_router(admin.router, prefix=prefix)
+app.include_router(coins.router, prefix=prefix)
 
 # Architecture alias kept for the earlier /api/v1 plan.
 app.include_router(auth.router, prefix="/api/v1")
@@ -90,6 +91,7 @@ app.include_router(studio.router, prefix="/api/v1")
 app.include_router(graph.router, prefix="/api/v1")
 app.include_router(voice.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
+app.include_router(coins.router, prefix="/api/v1")
 
 
 @app.on_event("startup")

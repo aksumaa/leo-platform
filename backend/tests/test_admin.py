@@ -132,7 +132,7 @@ def test_user_details_hide_secrets_and_content(client, admin, db):
         assert response.status_code == 200
         assert "Hidden" not in response.text and password_hash not in response.text and "password" not in response.text
     row = listing.json()["items"][0]
-    assert row["created_at"] and row["last_active_at"] and row["plan"] == "free"
+    assert row["created_at"] and row["last_active_at"] and row["plan"] == "pro"  # New users start on the Pro trial.
     assert (row["notes"], row["uploads"], row["upload_bytes"]) == (1, 1, 2048)
     assert (row["voice_minutes"], row["ai_cost_usd"], row["unpriced_calls"]) == (1.5, 0.009, 1)
     assert detail.json()["content"]["notes"] == 1
@@ -145,10 +145,10 @@ def test_user_details_hide_secrets_and_content(client, admin, db):
 def test_plan_block_and_audit(client, admin):
     member = register(client)
     base = f"/api/admin/users/{member['id']}"
+    assert client.put(f"{base}/plan", headers=admin, json={"plan": "free"}).json()["plan"] == "free"
     assert client.put(f"{base}/plan", headers=admin, json={"plan": "pro"}).json()["plan"] == "pro"
     assert client.get("/api/admin/users", params={"q": member["email"], "show": "pro"}, headers=admin).json()["total"] == 1
     assert client.put(f"{base}/plan", headers=admin, json={"plan": "gold"}).status_code == 422
-    assert client.put(f"{base}/plan", headers=admin, json={"plan": "free"}).json()["plan"] == "free"
 
     assert client.put(f"{base}/block", headers=admin, json={"blocked": True}).json()["blocked"] is True
     credentials = {"email": member["email"], "password": "password123"}
@@ -159,7 +159,7 @@ def test_plan_block_and_audit(client, admin):
     assert client.put(f"{base}/block", headers=admin, json={"blocked": False}).json()["blocked"] is False
     assert client.post("/api/auth/login", json=credentials).status_code == 200
     actions = [item["action"] for item in client.get("/api/admin/audit", headers=admin).json()["items"]]
-    assert actions == ["unblock", "block", "remove_pro", "grant_pro", "login"]
+    assert actions == ["unblock", "block", "grant_pro", "remove_pro", "login"]
 
 
 def test_activity_is_recorded(client, db):

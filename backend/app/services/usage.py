@@ -1,4 +1,4 @@
-"""Per-user AI usage limits stored in PostgreSQL."""
+"""Per-user plan limits for AI, transcription and storage, stored in PostgreSQL."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -7,11 +7,19 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import TranscriptionUsage
+from app.models import Document, TranscriptionUsage, User
+from app.services import coins
 from app.services.transcription import TranscriptionError
 
 ASSISTANT = "assistant"
 TRANSCRIPTION = "transcription"
+STORAGE = "storage"
+MB = 1024 * 1024
+
+PLAN_LIMITS = {
+    "free": {ASSISTANT: 3, TRANSCRIPTION: 3, STORAGE: 100 * MB},
+    "pro": {ASSISTANT: 20, TRANSCRIPTION: 30, STORAGE: 2048 * MB},
+}
 
 LIMIT_MESSAGES = {
     ASSISTANT: "You have reached your daily limit of {limit} AI assistant requests. It resets at 00:00 UTC.",
@@ -28,9 +36,63 @@ class DailyLimitReached(TranscriptionError):
         self.limit = limit
 
 
-def daily_limit(feature: str) -> int:
-    settings = get_settings()
-    return settings.assistant_daily_limit if feature == ASSISTANT else settings.transcription_daily_limit
+class StorageLimitReached(TranscriptionError):
+    def __init__(self, limit: int) -> None:
+        super().__init__(413, "storage_limit", f"Your storage is full ({limit // MB} MB). Delete files to free space.")
+        self.limit = limit
+
+
+def plan_of(db: Session, user_id: UUID) -> str:
+    user = db.get(User, user_id)
+    return "pro" if coins.is_pro(user, coins.ensure_wallet(db, user)) else "free"
+
+
+def limits_for(db: Session, user_id: UUID) -> dict[str, int]:
+    return PLAN_LIMITS[plan_of(db, user_id)]
+
+
+def storage_used(db: Session, user_id: UUID) -> int:
+    return int(db.query(func.coalesce(func.sum(Document.file_size), 0)).filter(Document.user_id == user_id).scalar())
+
+
+def has_storage(db: Session, user_id: UUID, size: int) -> bool:
+    """Check free space. Holds a per-user lock until the caller commits the new document."""
+    limit = limits_for(db, user_id)[STORAGE]
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"storage:{user_id}"})
+    return storage_used(db, user_id) + size <= limit
+
+
+def require_storage(db: Session, user_id: UUID, size: int) -> None:
+    if not has_storage(db, user_id, size):
+        limit = limits_for(db, user_id)[STORAGE]
+        db.rollback()
+        raise StorageLimitReached(limit)
+
+
+def usage_summary(db: Session, user_id: UUID) -> dict:
+    limits = limits_for(db, user_id)
+    day_start = _day_start(datetime.now(UTC))
+    counts = dict(
+        db.query(TranscriptionUsage.feature, func.count(TranscriptionUsage.id))
+        .filter(TranscriptionUsage.user_id == user_id, TranscriptionUsage.created_at >= day_start)
+        .group_by(TranscriptionUsage.feature)
+        .all()
+    )
+    used = {ASSISTANT: counts.get(ASSISTANT, 0), TRANSCRIPTION: counts.get(TRANSCRIPTION, 0), STORAGE: storage_used(db, user_id)}
+    return {
+        **{name: {"used": used[name], "limit": limits[name], "remaining": max(0, limits[name] - used[name])} for name in used},
+        "resets_at": day_start + timedelta(days=1),
+    }
+
+
+def metered(db: Session, user_id: UUID, feature: str, call):
+    """Run a provider call against the daily quota and refund it on failure."""
+    usage_id = reserve_usage(db, user_id, feature)
+    try:
+        return call()
+    except Exception:
+        release_usage(db, usage_id)
+        raise
 
 
 def _day_start(now: datetime) -> datetime:
@@ -40,7 +102,7 @@ def _day_start(now: datetime) -> datetime:
 def reserve_usage(db: Session, user_id: UUID, feature: str) -> UUID | None:
     """Record one use for today, or raise when a limit is reached. Commits the session."""
     settings = get_settings()
-    limit = daily_limit(feature)
+    limit = limits_for(db, user_id)[feature]
     rate_limit = settings.transcription_rate_limit if feature == TRANSCRIPTION else 0
     window = timedelta(seconds=max(1, settings.transcription_rate_window_seconds))
     if limit <= 0 and rate_limit <= 0:
