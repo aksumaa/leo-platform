@@ -1,3 +1,5 @@
+import { adminUz } from "./admin";
+import { miniAppUz } from "./mini-app";
 import { purposeUz } from "./purpose";
 import { sharingUz } from "./sharing";
 import type { Dictionary } from "./en";
@@ -539,6 +541,7 @@ export const uz: Dictionary = {
       emptyResult: "Bu audioda nutq topilmadi. Qayta urinib ko‘ring yoki qaytadan yozib oling.",
       notConfigured: "Bu serverda nutqni aniqlash hozircha mavjud emas.",
       saveFailed: "Qaydni saqlab bo‘lmadi. Matningiz shu yerda qoldi.",
+      storageLimit: "Xotira to‘lgan. Joy bo‘shating yoki faqat matnni saqlang.",
       storageFailed: "Asl audioni saqlab bo‘lmadi. Qayta urinib ko‘ring yoki faqat matnni saqlang.",
       sessionExpired: "Seans muddati tugadi. Yangi oynada qayta kiring, so‘ng shu yerda qayta urinib ko‘ring.",
       emptyNote: "Saqlashdan oldin matn kiriting.",
@@ -560,6 +563,8 @@ export const uz: Dictionary = {
     failed: "Telegramni ulab bo‘lmadi. Qayta urinib ko‘ring.",
   },
   purpose: purposeUz,
+  admin: adminUz,
+  miniApp: miniAppUz,
   sharing: sharingUz,
   types: {
     note: "Eslatmalar",

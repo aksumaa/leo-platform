@@ -141,7 +141,7 @@ export function SharedLibraryView({ id }: { id: string }) {
           <Field label={s.noteBody}>
             <Textarea value={content} required onChange={(event) => setContent(event.target.value)} />
           </Field>
-          <Button type="submit" className="w-full sm:w-fit" disabled={busy}>
+          <Button type="submit" className="mobile-save-button w-full sm:w-fit" disabled={busy}>
             {busy ? t.app.saving : s.addNote}
           </Button>
         </form>

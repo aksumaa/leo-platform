@@ -49,21 +49,23 @@ export function ConfirmHost() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_28%,transparent)] px-4" role="presentation">
+    <div className="mobile-sheet-overlay fixed inset-0 z-50 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_28%,transparent)] px-4" role="presentation">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-[var(--shadow)]"
+        className="mobile-sheet w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-[var(--shadow)]"
       >
         <h2 id="confirm-title" className="display text-2xl text-navy">
           {request.title}
         </h2>
         <p className="mt-3 text-sm leading-6 text-muted">{request.body}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => close(false)}>
-            {request.cancelLabel}
-          </Button>
+        <div className="mobile-sheet-actions mt-6 flex justify-end gap-2">
+          <span className="contents" data-close-host="">
+            <Button variant="ghost" onClick={() => close(false)}>
+              {request.cancelLabel}
+            </Button>
+          </span>
           <Button variant="danger" onClick={() => close(true)}>
             {request.confirmLabel}
           </Button>

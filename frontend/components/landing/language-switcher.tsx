@@ -125,7 +125,7 @@ export function LanguageSwitcher() {
           role="menu"
           aria-label={t.app.language}
           onKeyDown={onMenuKey}
-          className="absolute right-0 z-50 mt-2 grid min-w-20 gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow)]"
+          className="absolute right-0 z-50 mt-2 max-lg:right-auto max-lg:left-0 grid min-w-20 gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow)]"
         >
           {options.map((option, index) => (
             <button

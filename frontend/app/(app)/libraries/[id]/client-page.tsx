@@ -1,8 +1,10 @@
 "use client";
 
+import { UsageHint } from "@/components/coins/usage";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LoadMoreNotes } from "@/components/notes/load-more-notes";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
@@ -124,7 +126,7 @@ export default function LibraryDetailPage() {
           <Field label={t.app.libraryDescription}>
             <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
           </Field>
-          <Button type="submit">{t.app.save}</Button>
+          <Button type="submit" className="mobile-save-button">{t.app.save}</Button>
         </form>
       ) : null}
 
@@ -158,7 +160,7 @@ export default function LibraryDetailPage() {
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-medium">{t.app.documents}</h2>
           {fileUploadsEnabled ? (
-            <label className="cursor-pointer text-sm">
+            <label className="cursor-pointer text-sm max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:rounded-full max-md:bg-accent-soft max-md:px-4">
               {t.app.attach}
               <input
                 type="file"
@@ -176,6 +178,7 @@ export default function LibraryDetailPage() {
             <p className="text-sm text-muted">{t.app.uploadsComingSoon}</p>
           )}
         </div>
+        {fileUploadsEnabled ? <UsageHint feature="storage" /> : null}
         {libraryDocuments.length === 0 ? (
           <p className="text-sm text-muted">{t.app.emptyDocuments}</p>
         ) : (
@@ -217,6 +220,7 @@ export default function LibraryDetailPage() {
         </div>
       )}
       {library.visibility === "selected" || library.visibility === "public" ? <MemberContributions libraryId={library.id} /> : null}
+      <LoadMoreNotes />
     </div>
   );
 }

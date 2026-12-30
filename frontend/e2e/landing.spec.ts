@@ -44,8 +44,11 @@ for (const viewport of viewports) {
       await expect(page.locator('a[href="/colors"]')).toHaveCount(0);
       await expect(page.getByText("In development")).toHaveCount(0);
 
+      const controls = viewport.width < 1024 ? page.locator("[data-mobile-drawer]") : header;
+      if (viewport.width < 1024) await header.getByRole("button", { name: "Open menu" }).click();
+
       for (const [code, lang] of [["RU", "ru"], ["UZ", "uz"], ["EN", "en"]] as const) {
-        await header.locator('button[aria-haspopup="menu"]').click();
+        await controls.locator('button[aria-haspopup="menu"]').click();
         await page.getByRole("menuitemradio", { name: new RegExp(`^${code}`) }).click();
         await expect(page.locator("html")).toHaveAttribute("lang", lang);
         await expectNoHorizontalScroll(page);
@@ -53,7 +56,7 @@ for (const viewport of viewports) {
         expect(box?.width).toBeLessThanOrEqual(viewport.width);
       }
 
-      await header.getByRole("button", { name: "Dark" }).click();
+      await controls.getByRole("button", { name: "Dark" }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await expectNoHorizontalScroll(page);
       expect(errors).toEqual([]);
@@ -61,7 +64,8 @@ for (const viewport of viewports) {
 
     test("language switcher works with the keyboard", async ({ page }) => {
       await page.goto("/");
-      const trigger = page.locator('header button[aria-haspopup="menu"]');
+      if (viewport.width < 1024) await page.getByRole("button", { name: "Open menu" }).click();
+      const trigger = page.locator(viewport.width < 1024 ? '[data-mobile-drawer] button[aria-haspopup="menu"]' : 'header button[aria-haspopup="menu"]');
       await expect(trigger.locator("svg").first()).toBeVisible();
       await trigger.focus();
       await page.keyboard.press("Enter");

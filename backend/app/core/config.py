@@ -9,6 +9,8 @@ from app.core.providers import (
     DEFAULT_AI_MODEL,
     DEFAULT_EMBEDDING_MODEL,
     EMBEDDING_MODELS,
+    LEGACY_AI_MODEL,
+    LEGACY_TRANSCRIPTION_MODEL,
     DEFAULT_TRANSCRIPTION_MODEL,
     OPENAI_BASE_URL,
     clean_base_url,
@@ -81,21 +83,18 @@ class Settings(BaseSettings):
     ai_provider: str = "openai-compatible"
     ai_api_key: str = ""
     ai_base_url: str = "https://api.openai.com/v1"
-    ai_model: str = "gpt-4o-mini"
+    ai_model: str = "gpt-6-luna"
     embedding_model: str = "text-embedding-3-small"
     embedding_provider: str = "auto"
 
     transcription_provider: str = "openai-compatible"
     transcription_api_key: str = ""
     transcription_base_url: str = ""
-    transcription_model: str = "whisper-1"
+    transcription_model: str = "gpt-transcribe"
     transcription_timeout_seconds: float = 90
     transcription_max_bytes: int = 26_214_400
     transcription_rate_limit: int = 20
     transcription_rate_window_seconds: int = 3600
-
-    assistant_daily_limit: int = 50
-    transcription_daily_limit: int = 30
 
     bot_token: str = ""
     telegram_webhook_secret: str = ""
@@ -109,6 +108,11 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     app_public_url: str = "http://localhost:3000"
     pdf_font_path: str = ""
+
+    # Single admin account. The admin panel stays off unless all three are valid.
+    admin_email: str = ""
+    admin_password: str = ""
+    admin_totp_secret: str = ""
 
     @model_validator(mode="after")
     def apply_hosted_runtime(self) -> "Settings":
@@ -162,7 +166,7 @@ class Settings(BaseSettings):
         if provider:
             if provider.name == "anthropic":
                 self.ai_provider = "anthropic"
-            if self.ai_model == DEFAULT_AI_MODEL:
+            if self.ai_model == DEFAULT_AI_MODEL or (provider.name != "openai" and self.ai_model == LEGACY_AI_MODEL):
                 self.ai_model = provider.chat_model
             if self.embedding_model == DEFAULT_EMBEDDING_MODEL and provider.name in EMBEDDING_MODELS:
                 self.embedding_model = EMBEDDING_MODELS[provider.name]
@@ -177,7 +181,8 @@ class Settings(BaseSettings):
             # The old example value pointed at OpenAI even when AI_BASE_URL named another provider.
             self.transcription_base_url = self.ai_base_url
         speech = provider_for_url(self.transcription_base_url or self.ai_base_url)
-        if speech and speech.transcription_model and self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL:
+        legacy_speech = speech and speech.name != "openai" and self.transcription_model == LEGACY_TRANSCRIPTION_MODEL
+        if speech and speech.transcription_model and (self.transcription_model == DEFAULT_TRANSCRIPTION_MODEL or legacy_speech):
             self.transcription_model = speech.transcription_model
 
     @property

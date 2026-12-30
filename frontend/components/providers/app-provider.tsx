@@ -9,7 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MotionConfig } from "framer-motion";
 import { TimeoutNoticeHost } from "@/components/ui/timeout-notice";
+import { toast } from "@/components/ui/toast";
 import {
   ApiError,
   apiBlob,
@@ -24,7 +26,16 @@ import {
   type ApiRequestInit,
 } from "@/lib/client";
 import { DASHBOARD_WIDGETS, type DashboardPrefs, type DashboardWidget } from "@/lib/dashboard";
-import { getTelegramInitData, initTelegramWebApp } from "@/lib/telegram";
+import {
+  getTelegramInitData,
+  getTelegramWebApp,
+  initTelegramWebApp,
+  miniAppErrorState,
+  telegramErrorMessage,
+  webAppRequest,
+  type MiniAppState,
+  type WebAppStatus,
+} from "@/lib/telegram";
 import type {
   Book,
   Chapter,
@@ -41,6 +52,7 @@ import type {
   VocabItem,
   Workspace,
 } from "@/lib/types";
+import { captureReferral } from "@/lib/referral";
 import { getDictionary } from "@/locales";
 
 export interface TokenResponse {
@@ -51,7 +63,7 @@ export interface TokenResponse {
 
 interface ApiUser {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string;
   avatar: string | null;
   preferred_language: string;
@@ -186,10 +198,17 @@ interface AppContextValue {
   googleOAuthConfigured: boolean | null;
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
-  signup: (name: string, email: string, password: string, retrying?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
-  login: (email: string, password: string, remember?: boolean) => Promise<ApiUser | "invalid" | AuthFailure>;
+  miniApp: MiniAppState | null;
+  checkMiniApp: () => Promise<void>;
+  continueWithTelegram: () => Promise<ApiUser>;
+  addCredentials: (email: string, password: string) => Promise<void>;
+  signup: (name: string, email: string, password: string, retrying?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "exists" | "passwordShort" | "invalid" | AuthFailure>;
+  login: (email: string, password: string, remember?: boolean, linkTelegram?: boolean) => Promise<ApiUser | "invalid" | "blocked" | AuthFailure>;
   acceptAuthTokens: (tokens: TokenResponse) => ApiUser;
   reloadWorkspace: () => Promise<void>;
+  hasMoreNotes: boolean;
+  loadMoreNotes: () => Promise<void>;
+  loadNote: (id: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string | null; purpose?: Purpose }) => Promise<void>;
   saveOnboarding: (patch: {
@@ -249,6 +268,39 @@ function authFailure(error: unknown): AuthFailure | null {
 
 const AppContext = createContext<AppContextValue | null>(null);
 const PREF_KEY = "leo.preferences";
+const REFOCUS_GAP_MS = 2000;
+const NOTE_PAGE_SIZE = 100;
+
+type NotePage = { items: ApiThought[]; total: number };
+
+function fetchNotePage(page: number, init: ApiRequestInit) {
+  return apiFetch<NotePage>(`/api/thoughts?page_size=${NOTE_PAGE_SIZE}&page=${page}`, init);
+}
+
+/** Load every page the user has opened so far. */
+async function fetchNotes(pages: number, init: ApiRequestInit): Promise<NotePage> {
+  const first = await fetchNotePage(1, init);
+  const count = Math.min(pages, Math.ceil(first.total / NOTE_PAGE_SIZE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, count - 1) }, (_, index) => fetchNotePage(index + 2, init)));
+  const rows = new Map<string, ApiThought>();
+  for (const item of [first, ...rest].flatMap((page) => page.items)) rows.set(item.id, item);
+  return { items: [...rows.values()], total: first.total };
+}
+
+function appendNotes(current: Note[], next: Note[]): Note[] {
+  const known = new Set(current.map((note) => note.id));
+  return [...current, ...next.filter((note) => !known.has(note.id))];
+}
+
+/** Keep unchanged rows identical so open pages do not rerun effects keyed on them. */
+function mergeRows<T extends { id: string }>(current: T[], next: T[]): T[] {
+  const known = new Map(current.map((row) => [row.id, row]));
+  const merged = next.map((row) => {
+    const old = known.get(row.id);
+    return old && JSON.stringify(old) === JSON.stringify(row) ? old : row;
+  });
+  return merged.length === current.length && merged.every((row, index) => row === current[index]) ? current : merged;
+}
 
 function mapLibrary(item: ApiLibrary): Library {
   return {
@@ -351,8 +403,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
+  const [miniApp, setMiniApp] = useState<MiniAppState | null>(null);
   const localeRef = useRef<Locale>("en");
   const loadGeneration = useRef(0);
+  const notePages = useRef(1);
+  const [hasMoreNotes, setHasMoreNotes] = useState(false);
 
   const applyLocale = useCallback((next: Locale) => {
     localeRef.current = next;
@@ -363,7 +418,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const applyUser = useCallback((next: ApiUser) => {
     setUser({
       id: next.id,
-      email: next.email,
+      email: next.email ?? "",
       name: next.full_name,
       avatar: next.avatar,
       onboardingComplete: next.onboarding_complete,
@@ -387,7 +442,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const generation = ++loadGeneration.current;
     const [libraryRows, thoughtPage, vocabRows, learningRows, bookRows, documentRows, prefs] = await Promise.all([
       apiFetch<ApiLibrary[]>("/api/libraries", LOCAL),
-      apiFetch<{ items: ApiThought[] }>("/api/thoughts?page_size=100", LOCAL),
+      fetchNotes(notePages.current, LOCAL),
       apiFetch<ApiVocab[]>("/api/vocabulary", LOCAL),
       apiFetch<ApiLearning[]>("/api/learning-items", LOCAL),
       apiFetch<ApiBook[]>("/api/books", LOCAL),
@@ -401,6 +456,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (generation !== loadGeneration.current) return;
     setLibraries(libraryRows.map(mapLibrary));
     setNotes(thoughtPage.items.map(mapNote));
+    setHasMoreNotes(notePages.current * NOTE_PAGE_SIZE < thoughtPage.total);
     setVocab(
       vocabRows.map((item) => ({
         id: item.id,
@@ -475,6 +531,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    captureReferral(Boolean(getAccessToken()));
     void apiFetch<{ file_uploads_enabled?: boolean; google_oauth_configured?: boolean }>("/api/health", SILENT)
       .then((health) => {
         if (typeof health.file_uploads_enabled === "boolean") {
@@ -524,8 +581,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
           else void loadWorkspace();
           return true;
         } catch (err) {
-          // 404 means this Telegram user has not linked a LEO account yet; let them sign in normally.
+          if (err instanceof ApiError && err.status === 403) {
+            setMiniApp("blocked");
+            return false;
+          }
+          // 404 means this Telegram user has not linked a LEO account yet.
           if (err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 503)) {
+            try {
+              const status = await webAppRequest<WebAppStatus>("status", {}, true);
+              if (cancelled) return false;
+              setMiniApp(status.linked ? "linked" : "unlinked");
+              if (!cachedLocale && (status.language === "en" || status.language === "ru" || status.language === "uz")) {
+                applyLocale(status.language);
+              }
+            } catch (statusErr) {
+              if (!cancelled) setMiniApp(err.status === 503 ? "unavailable" : miniAppErrorState(statusErr));
+            }
             return false;
           }
           throw err;
@@ -566,6 +637,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [applyLocale, applyUser, loadWorkspace, bootAttempt]);
 
+  const checkMiniApp = useCallback(async () => {
+    if (!getTelegramInitData()) return;
+    try {
+      const status = await webAppRequest<WebAppStatus>("status", {}, true);
+      setMiniApp(status.linked ? "linked" : "unlinked");
+    } catch (err) {
+      setMiniApp(miniAppErrorState(err));
+    }
+  }, []);
+
+  const latestRows = useRef({ libraries, notes, documents });
+  useEffect(() => {
+    latestRows.current = { libraries, notes, documents };
+  }, [libraries, notes, documents]);
+
+  const signedInId = user?.onboardingComplete ? user.id : null;
+  useEffect(() => {
+    const webApp = getTelegramWebApp();
+    if (!signedInId || !webApp || !getTelegramInitData()) return;
+    let active = true;
+    let last = 0;
+    // Notes sent to the bot while the Mini App was in the background.
+    const refresh = () => {
+      if (document.visibilityState === "hidden" || Date.now() - last < REFOCUS_GAP_MS) return;
+      last = Date.now();
+      const generation = loadGeneration.current;
+      const before = latestRows.current;
+      Promise.all([
+        apiFetch<ApiLibrary[]>("/api/libraries", SILENT),
+        fetchNotes(notePages.current, SILENT),
+        apiFetch<ApiDocument[]>("/api/documents", SILENT),
+      ])
+        .then(([libraryRows, thoughtPage, documentRows]) => {
+          if (!active || generation !== loadGeneration.current) return;
+          // A local edit made during the request wins over this snapshot.
+          setLibraries((current) => (current === before.libraries ? mergeRows(current, libraryRows.map(mapLibrary)) : current));
+          setNotes((current) => (current === before.notes ? mergeRows(current, thoughtPage.items.map(mapNote)) : current));
+          if (latestRows.current.notes === before.notes) setHasMoreNotes(notePages.current * NOTE_PAGE_SIZE < thoughtPage.total);
+          setDocuments((current) => (current === before.documents ? mergeRows(current, documentRows.map(mapDocument)) : current));
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    webApp.onEvent?.("activated", refresh);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      webApp.offEvent?.("activated", refresh);
+    };
+  }, [signedInId]);
+
   useEffect(() => {
     if (!ready) return;
     document.documentElement.dataset.theme = theme;
@@ -588,6 +712,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         // Preferences still apply locally if the profile update fails.
       }
+    }
+  };
+
+  const linkAfterSignIn = async () => {
+    try {
+      await webAppRequest("link");
+      setMiniApp("linked");
+    } catch (err) {
+      toast(`${t.miniApp.linkFailed} ${telegramErrorMessage(err, t, t.telegram.failed)}`, { tone: "danger", duration: 8000 });
     }
   };
 
@@ -628,9 +761,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fileUploadsEnabled,
     googleOAuthConfigured,
     reloadWorkspace,
+    hasMoreNotes,
+    loadMoreNotes: async () => {
+      const generation = loadGeneration.current;
+      const next = notePages.current + 1;
+      // Deleted notes shift later ones onto an earlier page.
+      const start = Math.min(next, Math.floor(notes.length / NOTE_PAGE_SIZE) + 1);
+      const pages = await Promise.all(Array.from({ length: next - start + 1 }, (_, index) => fetchNotePage(start + index, LOCAL)));
+      if (generation !== loadGeneration.current) return;
+      notePages.current = next;
+      setNotes((current) => appendNotes(current, pages.flatMap((page) => page.items).map(mapNote)));
+      setHasMoreNotes(next * NOTE_PAGE_SIZE < pages[pages.length - 1].total);
+    },
+    loadNote: async (id) => {
+      const generation = loadGeneration.current;
+      const row = mapNote(await apiFetch<ApiThought>(`/api/thoughts/${id}`, SILENT));
+      if (generation === loadGeneration.current && row.ownerId === user?.id) setNotes((current) => appendNotes(current, [row]));
+    },
     setTheme: (next) => void persistPrefs(next, locale),
     setLocale: (next) => void persistPrefs(theme, next),
-    signup: async (name, email, password, retrying = false) => {
+    miniApp,
+    checkMiniApp,
+    continueWithTelegram: async () => {
+      try {
+        const result = await webAppRequest<TokenResponse>("register", { language: locale });
+        setMiniApp("linked");
+        return acceptAuthTokens(result);
+      } catch (err) {
+        const state = miniAppErrorState(err);
+        if (state !== "failed") setMiniApp(state);
+        throw err;
+      }
+    },
+    addCredentials: async (email, password) => {
+      applyUser(await apiFetch<ApiUser>("/api/auth/credentials", { ...LOCAL, method: "POST", body: JSON.stringify({ email, password }) }));
+    },
+    signup: async (name, email, password, retrying = false, linkTelegram = false) => {
       setError(null);
       setSessionError(null);
       if (password.length < 8) return "passwordShort";
@@ -657,6 +823,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         }
         setTokens(result.access_token, result.refresh_token, true);
+        if (linkTelegram) await linkAfterSignIn();
         applyUser(result.user);
         void loadWorkspace();
         return result.user;
@@ -669,7 +836,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return "invalid";
       }
     },
-    login: async (email, password, remember = true) => {
+    login: async (email, password, remember = true, linkTelegram = false) => {
       setError(null);
       setSessionError(null);
       try {
@@ -679,11 +846,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ email, password, remember }),
         });
         setTokens(result.access_token, result.refresh_token, remember);
+        if (linkTelegram) await linkAfterSignIn();
         applyUser(result.user);
         void loadWorkspace();
         return result.user;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return "invalid";
+        if (err instanceof ApiError && err.status === 403) return "blocked";
         const failure = authFailure(err);
         if (failure) return failure;
         setError(err instanceof Error ? err.message : "Could not sign in");
@@ -706,6 +875,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Clear the local session even if the revoke call fails.
       }
       clearTokens();
+      setMiniApp(null);
       loadGeneration.current += 1;
       setWorkspaceLoading(false);
       setError(null);
@@ -713,6 +883,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setLibraries([]);
       setNotes([]);
+      notePages.current = 1;
+      setHasMoreNotes(false);
       setVocab([]);
       setGoals([]);
       setBooks([]);
@@ -853,7 +1025,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           title: input.title,
           content: input.content,
           content_type: input.type ?? "note",
-          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox")?.id,
+          library_id: input.libraryId || libraries.find((item) => item.kind === "inbox" && item.ownerId === user?.id)?.id,
           collection_id: input.collectionId,
           document_id: documentId,
           url: input.url,
@@ -1186,9 +1358,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={value}>
-      <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
-        {children}
-      </TimeoutNoticeHost>
+      <MotionConfig reducedMotion="user">
+        <TimeoutNoticeHost message={t.app.requestTimeout} retryLabel={t.app.retry} dismissLabel={t.app.dismiss}>
+          {children}
+        </TimeoutNoticeHost>
+      </MotionConfig>
     </AppContext.Provider>
   );
 }

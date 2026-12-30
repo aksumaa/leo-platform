@@ -1,3 +1,5 @@
+import { adminRu } from "./admin";
+import { miniAppRu } from "./mini-app";
 import { purposeRu } from "./purpose";
 import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
@@ -539,6 +541,7 @@ export const ru: Dictionary = {
       emptyResult: "В этом аудио не найдена речь. Попробуйте снова или запишите заново.",
       notConfigured: "Распознавание речи на этом сервере пока недоступно.",
       saveFailed: "Не удалось сохранить заметку. Ваш текст остался здесь.",
+      storageLimit: "Хранилище заполнено. Освободите место или сохраните только текст.",
       storageFailed: "Не удалось сохранить исходное аудио. Попробуйте снова или сохраните только текст.",
       sessionExpired: "Сессия истекла. Войдите снова в новой вкладке, затем повторите действие здесь.",
       emptyNote: "Добавьте текст перед сохранением.",
@@ -560,6 +563,8 @@ export const ru: Dictionary = {
     failed: "Не удалось подключить Telegram. Попробуйте снова.",
   },
   purpose: purposeRu,
+  admin: adminRu,
+  miniApp: miniAppRu,
   sharing: sharingRu,
   types: {
     note: "Заметки",

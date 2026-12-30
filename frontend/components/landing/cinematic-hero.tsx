@@ -38,7 +38,7 @@ export function CinematicHero() {
 
       <div className="relative mx-auto grid w-full max-w-6xl grid-cols-1 px-5 items-center gap-10 lg:grid-cols-2 lg:gap-14">
         <div className="grid min-w-0 gap-5">
-          <h1 className="display text-[2.25rem] leading-[1.08] text-navy sm:text-5xl lg:text-[3.6rem]">
+          <h1 className="display text-[2.25rem] leading-[1.08] text-navy max-sm:text-[2rem] sm:text-5xl lg:text-[3.6rem]">
             {words.map((word, index) => (
               <Fragment key={index}>
                 <span className={revealed ? undefined : "hero-word"} style={revealed ? undefined : { animationDelay: `${0.05 + index * 0.07}s` }}>
@@ -69,7 +69,7 @@ export function CinematicHero() {
                 <p className="text-sm font-medium text-ink">{t.landing.previewWorkspace}</p>
                 <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">{t.landing.demo}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2.5 p-3 sm:gap-3 sm:p-4">
+              <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 sm:gap-3 sm:p-4">
                 {previews.map(({ icon: Icon, title, body }) => (
                   <TiltCard key={title} className="min-w-0 rounded-2xl border border-line bg-bg p-3 sm:p-4">
                     <Icon size={16} className="text-accent" aria-hidden="true" />
@@ -77,7 +77,7 @@ export function CinematicHero() {
                     <p className="mt-1 text-xs leading-snug font-medium text-ink sm:text-sm">{body}</p>
                   </TiltCard>
                 ))}
-                <div className="col-span-2 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2.5 text-xs text-muted sm:text-sm">
+                <div className="sm:col-span-2 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2.5 text-xs text-muted sm:text-sm">
                   <Sparkles size={14} className="shrink-0 text-accent" aria-hidden="true" />
                   <span className="truncate">{t.landing.previewAsk}</span>
                 </div>

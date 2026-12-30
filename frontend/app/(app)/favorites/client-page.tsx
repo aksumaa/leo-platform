@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LoadMoreNotes } from "@/components/notes/load-more-notes";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -31,6 +32,7 @@ export default function FavoritesPage() {
           </div>
         </>
       )}
+      <LoadMoreNotes />
     </div>
   );
 }

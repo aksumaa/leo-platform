@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { LoadMoreNotes } from "@/components/notes/load-more-notes";
+import { ShelfChips } from "@/components/layout/mobile-shelves";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,8 @@ export default function KnowledgePage() {
             </option>
           ))}
         </Select>
+        <ShelfChips value={libraryId} onChange={setLibraryId} />
+        <div className="contents max-lg:hidden">
         <Select value={libraryId} onChange={(event) => setLibraryId(event.target.value)}>
           <option value="all">{t.app.all}</option>
           {libraries.map((library) => (
@@ -59,6 +63,7 @@ export default function KnowledgePage() {
             </option>
           ))}
         </Select>
+        </div>
         <Button variant={favorites ? "primary" : "secondary"} onClick={() => setFavorites((value) => !value)}>
           {t.app.favorites}
         </Button>
@@ -80,6 +85,7 @@ export default function KnowledgePage() {
           ))}
         </div>
       )}
+      <LoadMoreNotes />
     </div>
   );
 }

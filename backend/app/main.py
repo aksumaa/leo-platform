@@ -5,9 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import assistant, auth, books, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, thoughts, voice
+from app.api import admin, assistant, auth, books, coins, dashboard, documents, graph, learning, libraries, search, sharing, studio, telegram, telegram_webapp, thoughts, voice
+from app.api.telegram_webapp import TelegramWebAppError
 from app.core.config import get_settings
+from app.api import account
 from app.core.redis import get_redis
+from app.services.admin_auth import AdminError
+from app.services.metering import MeteringMiddleware
 from app.services.transcription import TranscriptionError
 
 settings = get_settings()
@@ -43,6 +47,7 @@ class VoiceUploadLimit:
         await self.app(scope, receive, send)
 
 
+app.add_middleware(MeteringMiddleware)
 app.add_middleware(VoiceUploadLimit)
 
 
@@ -57,6 +62,7 @@ app.add_middleware(
 
 prefix = settings.api_prefix
 app.include_router(auth.router, prefix=prefix)
+app.include_router(account.router, prefix=prefix)
 app.include_router(thoughts.router, prefix=prefix)
 app.include_router(libraries.router, prefix=prefix)
 app.include_router(sharing.router, prefix=prefix)
@@ -70,9 +76,13 @@ app.include_router(studio.router, prefix=prefix)
 app.include_router(graph.router, prefix=prefix)
 app.include_router(voice.router, prefix=prefix)
 app.include_router(telegram.router, prefix=prefix)
+app.include_router(telegram_webapp.router, prefix=prefix)
+app.include_router(admin.router, prefix=prefix)
+app.include_router(coins.router, prefix=prefix)
 
 # Architecture alias kept for the earlier /api/v1 plan.
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(account.router, prefix="/api/v1")
 app.include_router(thoughts.router, prefix="/api/v1")
 app.include_router(libraries.router, prefix="/api/v1")
 app.include_router(sharing.router, prefix="/api/v1")
@@ -85,6 +95,8 @@ app.include_router(assistant.router, prefix="/api/v1")
 app.include_router(studio.router, prefix="/api/v1")
 app.include_router(graph.router, prefix="/api/v1")
 app.include_router(voice.router, prefix="/api/v1")
+app.include_router(admin.router, prefix="/api/v1")
+app.include_router(coins.router, prefix="/api/v1")
 
 
 @app.on_event("startup")
@@ -96,6 +108,16 @@ def on_startup() -> None:
 def database_unavailable(_request: Request, exc: OperationalError) -> JSONResponse:
     logger.error("Database request failed: %s", type(exc.orig).__name__)
     return JSONResponse(status_code=503, content={"detail": "The database is temporarily unavailable. Try again."})
+
+
+@app.exception_handler(AdminError)
+def admin_error(_request: Request, exc: AdminError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code})
+
+
+@app.exception_handler(TelegramWebAppError)
+def telegram_webapp_error(_request: Request, exc: TelegramWebAppError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code})
 
 
 @app.exception_handler(TranscriptionError)

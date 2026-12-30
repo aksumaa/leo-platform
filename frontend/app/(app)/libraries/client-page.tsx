@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/providers/app-provider";
@@ -65,7 +66,7 @@ export default function LibrariesPage() {
               <option value="unlisted">{t.app.unlistedLibrary}</option>
             </select>
           </Field>
-          <div className="flex gap-2">
+          <div className="mobile-save-bar flex gap-2">
             <Button type="submit">{t.app.create}</Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {t.app.cancel}
@@ -80,17 +81,17 @@ export default function LibrariesPage() {
           action={<Button onClick={() => setOpen(true)}>{t.app.newLibrary}</Button>}
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
           {libraries.map((library) => {
             const count = notes.filter((note) => note.libraryId === library.id).length;
             return (
-              <Link key={library.id} href={`/libraries/${library.id}`} className="panel p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-medium">{library.title}</h2>
-                  <span className="h-3 w-3 rounded-full" style={{ background: library.color }} />
+              <Link key={library.id} href={`/libraries/${library.id}`} className="panel mobile-shelf min-w-0 p-5 max-md:p-3" style={{ "--shelf": library.color } as CSSProperties}>
+                <div className="flex items-center justify-between max-md:flex-col-reverse max-md:items-start max-md:gap-2">
+                  <h2 className="font-medium max-md:min-w-0">{library.title}</h2>
+                  <span className="h-3 w-3 rounded-full max-md:shrink-0" style={{ background: library.color }} />
                 </div>
-                <p className="mt-2 text-sm leading-6 text-muted">{library.description}</p>
-                <p className="mt-4 text-xs text-muted">
+                <p className="mt-2 text-sm leading-6 text-muted max-md:line-clamp-2 max-md:empty:hidden">{library.description}</p>
+                <p className="mt-4 text-xs text-muted max-md:mt-2">
                   {count} {countLabel(count, locale, "thoughts")} · {t.sharing[visibilityOf(library.visibility)]}
                 </p>
               </Link>

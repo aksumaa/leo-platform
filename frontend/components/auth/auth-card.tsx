@@ -2,18 +2,40 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { PublicHeader } from "@/components/layout/public-header";
+import { MiniAppSignIn } from "@/components/auth/mini-app-sign-in";
 import { Logo } from "@/components/brand/logo";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp, type AuthFailure, type TokenResponse } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { Notice } from "@/components/ui/empty-state";
+import { LoadingState, Notice } from "@/components/ui/empty-state";
 import { RetryNotice } from "@/components/ui/timeout-notice";
 import { API_URL, ApiError, apiFetch } from "@/lib/client";
 import { returnPath } from "@/lib/sharing";
-import { isTelegramMiniApp } from "@/lib/telegram";
+import { isTelegramMiniApp, miniAppStateMessage } from "@/lib/telegram";
+
+function subscribeMiniApp() {
+  return () => {};
+}
+
+function googleErrorMessage(
+  code: string | null,
+  copy: {
+    googleCancelled: string;
+    googleStateInvalid: string;
+    googleUnavailable: string;
+    googleFailed: string;
+  },
+): string | null {
+  if (!code) return null;
+  if (code === "cancelled") return copy.googleCancelled;
+  if (code === "invalid_state") return copy.googleStateInvalid;
+  if (code === "unavailable" || code === "link_unavailable") return copy.googleUnavailable;
+  return copy.googleFailed;
+}
 
 function passwordScore(password: string): number {
   let score = 0;
@@ -25,7 +47,7 @@ function passwordScore(password: string): number {
 }
 
 export function AuthCard({ mode }: { mode: "login" | "signup" }) {
-  const { ready, user, t, login, signup, acceptAuthTokens, googleOAuthConfigured, error: workspaceError } = useApp();
+  const { ready, user, t, login, signup, acceptAuthTokens, googleOAuthConfigured, miniApp, checkMiniApp, continueWithTelegram, error: workspaceError } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [name, setName] = useState("");
@@ -42,14 +64,39 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const [linkPassword, setLinkPassword] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
-  const [inMiniApp, setInMiniApp] = useState(false);
+  const inMiniApp = useSyncExternalStore(subscribeMiniApp, isTelegramMiniApp, () => false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<AuthFailure | null>(null);
-  const score = useMemo(() => passwordScore(password), [password]);
+  const [useExisting, setUseExisting] = useState(false);
+  const [linkTelegram, setLinkTelegram] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const telegramReady = inMiniApp && (miniApp === "linked" || miniApp === "unlinked");
+  const shouldLink = inMiniApp && miniApp === "unlinked" && linkTelegram;
+  const miniAppMessage = inMiniApp && miniApp ? miniAppStateMessage(miniApp, t) : null;
 
   useEffect(() => {
-    setInMiniApp(isTelegramMiniApp());
-  }, []);
+    if (ready && !user && inMiniApp && miniApp === null) void checkMiniApp();
+  }, [ready, user, inMiniApp, miniApp, checkMiniApp]);
+
+  async function recheckMiniApp() {
+    setChecking(true);
+    await checkMiniApp();
+    setChecking(false);
+  }
+
+  async function resumeTelegram() {
+    setBusy(true);
+    setError(null);
+    try {
+      await continueWithTelegram();
+    } catch {
+      setError(t.app.requestFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const [failure, setFailure] = useState<AuthFailure | null>(null);
+  const score = useMemo(() => passwordScore(password), [password]);
 
   useEffect(() => {
     if (!ready || !user) return;
@@ -58,6 +105,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
 
   const googleState = searchParams.get("google");
   const googleError = searchParams.get("google_error");
+  const googleQueryError = googleErrorMessage(googleError, t.auth);
   const googleSessionStarted = useRef(false);
   const acceptAuthTokensRef = useRef(acceptAuthTokens);
   const routerRef = useRef(router);
@@ -67,14 +115,6 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     routerRef.current = router;
     tRef.current = t;
   });
-
-  useEffect(() => {
-    if (!googleError) return;
-    if (googleError === "cancelled") setError(t.auth.googleCancelled);
-    else if (googleError === "invalid_state") setError(t.auth.googleStateInvalid);
-    else if (googleError === "unavailable" || googleError === "link_unavailable") setError(t.auth.googleUnavailable);
-    else setError(t.auth.googleFailed);
-  }, [googleError, t]);
 
   useEffect(() => {
     if (googleState !== "complete" || googleSessionStarted.current) return;
@@ -90,8 +130,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
         const signedIn = acceptAuthTokensRef.current(tokens);
         routerRef.current.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
       })
-      .catch(() => {
-        setError(tRef.current.auth.googleFailed);
+      .catch((err) => {
+        setError(err instanceof ApiError && err.status === 403 ? tRef.current.admin.accountBlocked : tRef.current.auth.googleFailed);
       })
       .finally(() => {
         setGoogleBusy(false);
@@ -133,6 +173,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setLinkError(err.message.toLowerCase().includes("expired") ? t.auth.googleLinkExpired : t.auth.googleInvalidPassword);
+      } else if (err instanceof ApiError && err.status === 403) {
+        setLinkError(t.admin.accountBlocked);
       } else {
         setLinkError(t.auth.googleFailed);
       }
@@ -182,11 +224,12 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     }
     setBusy(true);
     try {
-      const result = mode === "signup" ? await signup(name, email, password, retrying) : await login(email, password, remember);
+      const result = mode === "signup" ? await signup(name, email, password, retrying, shouldLink) : await login(email, password, remember, shouldLink);
       if (result === "timeout" || result === "unreachable") setFailure(result);
       else if (result === "exists") setError(t.auth.exists);
       else if (result === "passwordShort") setError(t.auth.passwordShort);
       else if (result === "invalid") setError(t.auth.invalid);
+      else if (result === "blocked") setError(t.admin.accountBlocked);
       else {
         router.push(result.onboarding_complete ? returnPath() : "/onboarding");
       }
@@ -198,12 +241,22 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <Logo />
-        <PreferenceControls />
-      </div>
-      <div className="panel grid gap-5 p-7">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10 max-md:justify-start max-md:px-4 max-md:py-4">
+      {inMiniApp ? (
+        <div className="mb-8 flex items-center justify-between max-md:mb-4">
+          <Logo />
+          <PreferenceControls />
+        </div>
+      ) : (
+        <PublicHeader mode={mode} />
+      )}
+      <div className="panel grid gap-5 p-7 max-md:p-5">
+        {inMiniApp && (!ready || user || miniApp === null) ? (
+          <LoadingState label={t.app.loading} />
+        ) : telegramReady && !useExisting ? (
+          <MiniAppSignIn linked={miniApp === "linked"} onExisting={() => setUseExisting(true)} />
+        ) : (
+        <>
         <div>
           <p className="text-xs tracking-[0.18em] text-accent uppercase">{t.tagline}</p>
           <h1 className="display mt-2 text-4xl text-navy">
@@ -211,6 +264,13 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
           </h1>
         </div>
         <Notice>{t.auth.localNotice}</Notice>
+        {miniApp === "failed" && miniAppMessage ? (
+          <RetryNotice message={miniAppMessage} retryLabel={t.app.retry} onRetry={() => void recheckMiniApp()} busy={checking} />
+        ) : miniAppMessage ? (
+          <p className="text-sm text-danger" role="alert">
+            {miniAppMessage}
+          </p>
+        ) : null}
         {linkEmail ? (
           <form className="grid gap-4 rounded-xl border border-border bg-surface-muted p-4" onSubmit={(event) => void onLinkSubmit(event)}>
             <div>
@@ -245,7 +305,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
           </Field>
           <Field label={t.auth.password}>
-              <div className="relative">
+              <div className="relative max-md:[&>input]:pr-12">
                 <Input
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -255,7 +315,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
                 />
                 <button
                   type="button"
-                  className="absolute right-3 top-2.5 text-muted"
+                  className="absolute right-3 top-2.5 text-muted max-md:top-1/2 max-md:right-0 max-md:grid max-md:size-11 max-md:-translate-y-1/2 max-md:place-items-center"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                 >
@@ -294,12 +354,23 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             </>
           ) : null}
           {mode === "login" ? (
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-              {t.auth.remember}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                {t.auth.remember}
+              </label>
+              <Link href="/forgot-password" className="text-accent hover:underline">
+                {t.auth.forgot}
+              </Link>
+            </div>
+          ) : null}
+          {inMiniApp && miniApp === "unlinked" ? (
+            <label className="flex items-start gap-2 text-sm text-muted">
+              <input type="checkbox" checked={linkTelegram} onChange={(event) => setLinkTelegram(event.target.checked)} className="mt-1" />
+              <span>{t.miniApp.linkOnLogin}</span>
             </label>
           ) : null}
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error ?? googleQueryError ? <p className="text-sm text-danger">{error ?? googleQueryError}</p> : null}
           {failure ? (
             <RetryNotice
               message={failure === "timeout" ? t.app.requestTimeout : t.app.requestFailed}
@@ -308,7 +379,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
               busy={busy}
             />
           ) : null}
-          {!error && workspaceError ? <Notice>{workspaceError}</Notice> : null}
+          {!(error ?? googleQueryError) && workspaceError ? <Notice>{workspaceError}</Notice> : null}
           <Button type="submit" disabled={busy}>
             {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : null}
             {busy ? t.app.saving : mode === "login" ? t.auth.login : t.auth.signup}
@@ -323,10 +394,29 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             {googleNotice ? <Notice>{t.auth.googleUnavailable}</Notice> : null}
           </>
         ) : null}
-        <div className="flex flex-wrap gap-3 text-sm text-muted">
+        {telegramReady ? (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              if (miniApp === "linked") void resumeTelegram();
+              else if (mode === "signup") router.push("/login");
+              else {
+                setError(null);
+                setFailure(null);
+                setUseExisting(false);
+              }
+            }}
+          >
+            {miniApp === "linked" ? t.miniApp.continue : t.miniApp.back}
+          </Button>
+        ) : null}
+        <div className="flex flex-wrap gap-3 text-sm text-muted max-md:gap-y-0">
           {mode === "login" ? <Link href="/signup">{t.auth.noAccount}</Link> : <Link href="/login">{t.auth.hasAccount}</Link>}
-          <Link href="/">{t.auth.backHome}</Link>
+          {inMiniApp ? null : <Link href="/">{t.auth.backHome}</Link>}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

@@ -151,6 +151,7 @@ const CODES: Record<string, VoiceErrorKind> = {
   empty_result: "emptyResult",
   storage_unavailable: "storageFailed",
   storage_failed: "storageFailed",
+  storage_limit: "storageLimit",
   save_failed: "saveFailed",
   empty_note: "emptyNote",
   note_too_long: "noteTooLong",

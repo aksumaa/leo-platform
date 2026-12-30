@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDateTime } from "@/lib/format";
+import { UsageHint } from "@/components/coins/usage";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
@@ -11,7 +13,7 @@ import { apiBlob, apiFetch, inlineError } from "@/lib/client";
 export default function BookDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { t, books, notes, documents, createChapter, saveChapter, deleteChapter, reorderChapters, attachThought, attachDocument, deleteBook, updateBook, rememberView } = useApp();
+  const { t, locale, books, notes, documents, createChapter, saveChapter, deleteChapter, reorderChapters, attachThought, attachDocument, deleteBook, updateBook, rememberView } = useApp();
   const book = books.find((item) => item.id === params.id);
   const [chapterTitle, setChapterTitle] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export default function BookDetailPage() {
     <div className="grid gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <form
-          className="grid min-w-0 flex-1 gap-3"
+          className="grid min-w-0 flex-1 gap-3 max-md:basis-full"
           onSubmit={(event) => {
             event.preventDefault();
             void updateBook(book.id, { title, description }).then(() => setMessage(t.app.saved));
@@ -59,7 +61,7 @@ export default function BookDetailPage() {
         >
           <Input value={title || book.title} onChange={(event) => setTitle(event.target.value)} aria-label={t.app.title} />
           <Input value={description || book.description} onChange={(event) => setDescription(event.target.value)} aria-label={t.app.libraryDescription} />
-          <div className="flex items-center gap-3">
+          <div className="mobile-save-bar flex items-center gap-3">
             <Button type="submit">{t.app.save}</Button>
             <p className="text-sm text-muted">
               {book.chapters.filter((chapter) => chapter.content.trim()).length}/{book.chapters.length || 0} {t.app.bookProgress}
@@ -98,7 +100,7 @@ export default function BookDetailPage() {
         </form>
         <div className="flex flex-wrap gap-2">
           {book.chapters.map((chapter, index) => (
-            <div key={chapter.id} className="flex gap-1">
+            <div key={chapter.id} className="flex gap-1 max-md:max-w-full max-md:flex-wrap">
               <Button variant={active?.id === chapter.id ? "primary" : "secondary"} onClick={() => setActiveId(chapter.id)}>
                 {chapter.title}
               </Button>
@@ -170,6 +172,7 @@ export default function BookDetailPage() {
             {t.app.attach}
           </Button>
         </div>
+        <UsageHint feature="assistant" />
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
@@ -285,7 +288,7 @@ export default function BookDetailPage() {
         ) : null}
         {versions.map((version) => (
           <div key={version.id} className="flex items-center justify-between gap-3 text-sm">
-            <span>{version.title} · {new Date(version.created_at).toLocaleString()}</span>
+            <span>{version.title} · {formatDateTime(version.created_at, locale)}</span>
             <Button
               variant="ghost"
               onClick={() => {

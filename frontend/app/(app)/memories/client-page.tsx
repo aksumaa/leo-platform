@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LoadMoreNotes } from "@/components/notes/load-more-notes";
 import { NoteCard } from "@/components/notes/note-card";
 import { useApp } from "@/components/providers/app-provider";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export default function MemoriesPage() {
           ))}
         </div>
       )}
+      <LoadMoreNotes />
     </div>
   );
 }

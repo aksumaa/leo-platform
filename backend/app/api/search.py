@@ -7,6 +7,7 @@ from app.deps import get_current_user
 from app.models import Book, Chapter, Document, LearningItem, Library, Tag, Thought, User, Vocabulary
 from app.services.embeddings import embed_text
 from app.services.permissions import access_scope, allowed
+from app.services.retrieval import SEMANTIC_MIN_SIMILARITY, _keywords, _stem
 
 router = APIRouter(tags=["search"])
 
@@ -28,6 +29,47 @@ def _snippet(text: str | None, query: str) -> str:
     return f"{prefix}{value[start:end]}{suffix}"
 
 
+RELATED_LIMIT = 8
+
+
+def _like(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _related_notes(db: Session, user: User, text: str, vector: list[float], kind: str, skip: set[str]) -> list[Thought]:
+    """Notes that match most query words, or are close in meaning, best first."""
+    scope = access_scope(user, Thought, shared=True)
+    scored: dict[str, tuple[float, Thought]] = {}
+    stems = [_stem(word) for word in _keywords(text)]
+    if stems:
+        conditions = [column.ilike(_like(stem)) for stem in stems for column in (Thought.title, Thought.content)]
+        needed = max(1, (len(stems) + 1) // 2)
+        for thought in db.query(Thought).filter(scope, or_(*conditions)).order_by(Thought.updated_at.desc()).limit(200):
+            title, body = (thought.title or "").lower(), (thought.content or "").lower()
+            matches = sum(1 for stem in stems if stem in title or stem in body)
+            if matches >= needed and str(thought.id) not in skip:
+                in_title = sum(1 for stem in stems if stem in title)
+                scored[str(thought.id)] = ((matches + 0.5 * in_title) / len(stems), thought)
+    # Hashed local vectors only repeat word matches and add collisions.
+    if kind == "provider":
+        distance = Thought.embedding.cosine_distance(vector)
+        nearest = (
+            db.query(Thought, distance.label("distance"))
+            .filter(scope, Thought.embedding.is_not(None), Thought.embedding_kind == kind)
+            .order_by(distance)
+            .limit(RELATED_LIMIT + len(skip))
+            .all()
+        )
+        for thought, gap in nearest:
+            similarity = 1 - float(gap)
+            key = str(thought.id)
+            if similarity >= SEMANTIC_MIN_SIMILARITY and key not in skip:
+                scored[key] = (scored.get(key, (0.0, thought))[0] + similarity, thought)
+    ranked = [thought for _, thought in sorted(scored.values(), key=lambda pair: pair[0], reverse=True)]
+    return allowed(db, user, ranked[: RELATED_LIMIT * 2])[:RELATED_LIMIT]
+
+
 def _wanted(kind: str, types: set[str] | None) -> bool:
     return types is None or kind in types
 
@@ -41,7 +83,9 @@ def global_search(
     user: User = Depends(get_current_user),
 ) -> dict:
     query_text = q.strip()
-    like = f"%{query_text}%"
+    if not query_text:
+        return {"query": "", "mode": mode, "embedding_kind": None, "items": [], "total": 0}
+    like = _like(query_text)
     selected = {item.strip() for item in types.split(",") if item.strip() in SEARCH_TYPES} if types else None
     items: list[dict] = []
 
@@ -53,7 +97,7 @@ def global_search(
                 access_scope(user, Thought, shared=True),
                 or_(Thought.title.ilike(like), Thought.content.ilike(like), Tag.name.ilike(like)),
             )
-            .order_by(Thought.updated_at.desc())
+            .order_by(Thought.title.ilike(like).desc().nulls_last(), Thought.updated_at.desc())
             .limit(12)
             .all()
         )
@@ -183,28 +227,19 @@ def global_search(
     embedding_kind = None
     if mode in {"semantic", "hybrid"} and _wanted("thought", selected):
         vector, embedding_kind = embed_text(query_text)
-        nearest = (
-            db.query(Thought)
-            .filter(access_scope(user, Thought, shared=True), Thought.embedding.is_not(None))
-            .order_by(Thought.embedding.cosine_distance(vector))
-            .limit(8)
-            .all()
-        )
-        seen = {item["id"] for item in items if item["type"] == "thought"}
-        semantic_items = []
-        for thought in allowed(db, user, nearest):
-            if str(thought.id) in seen and mode == "hybrid":
-                continue
-            semantic_items.append(
-                {
-                    "type": "thought",
-                    "id": str(thought.id),
-                    "title": thought.title,
-                    "snippet": _snippet(thought.content, query_text),
-                    "href": f"/thoughts/{thought.id}",
-                    "mode": "semantic",
-                }
-            )
+        seen = {item["id"] for item in items if item["type"] == "thought"} if mode == "hybrid" else set()
+        related = _related_notes(db, user, query_text, vector, embedding_kind, seen)
+        semantic_items = [
+            {
+                "type": "thought",
+                "id": str(thought.id),
+                "title": thought.title,
+                "snippet": _snippet(thought.content, query_text),
+                "href": f"/thoughts/{thought.id}",
+                "mode": "semantic",
+            }
+            for thought in related
+        ]
         if mode == "semantic":
             items = semantic_items + [item for item in items if item["type"] != "thought"]
         else:

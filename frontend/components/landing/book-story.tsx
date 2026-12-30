@@ -4,12 +4,13 @@ import { animate, motion, useInView, useMotionValue, useTransform } from "framer
 import { BookOpen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Rise, Section, SectionIntro } from "@/components/landing/section";
-import { useStill } from "@/components/landing/use-wide";
+import { useStill, useWide } from "@/components/landing/use-wide";
 import { useApp } from "@/components/providers/app-provider";
 
 export function BookStory() {
   const { t } = useApp();
   const still = useStill();
+  const mobile = useWide("(max-width: 767px)");
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.6 });
   const [flipped, setFlipped] = useState(false);
@@ -21,9 +22,9 @@ export function BookStory() {
     (next: boolean) => {
       setFlipped(next);
       if (still) turn.set(next ? 1 : 0);
-      else animate(turn, next ? 1 : 0, { duration: 1.1, ease: [0.45, 0.05, 0.25, 1] });
+      else animate(turn, next ? 1 : 0, { duration: mobile ? 0.6 : 1.1, ease: [0.45, 0.05, 0.25, 1] });
     },
-    [still, turn],
+    [still, turn, mobile],
   );
 
   useEffect(() => {

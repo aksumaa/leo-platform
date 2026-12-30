@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/field";
 import { countLabel, formatDate } from "@/lib/format";
-import { visibilityOf, type SharedLibrary } from "@/lib/sharing";
+import { isPrivateLibrary, visibilityOf, type SharedLibrary } from "@/lib/sharing";
 import type { Library } from "@/lib/types";
 import { fill } from "@/lib/voice";
 
@@ -32,9 +32,10 @@ export function studyLibraries(libraries: Library[]): Library[] {
 }
 
 export function MemoriesBlock() {
-  const { t, locale, notes, libraries, documents, createNote, fileUploadsEnabled } = useApp();
+  const { t, locale, user, notes, libraries, documents, createNote, fileUploadsEnabled } = useApp();
   const p = t.purpose;
   const library = memoriesLibrary(libraries);
+  const target = library && isPrivateLibrary(library, user?.id) ? library : undefined;
   const photoRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -72,7 +73,7 @@ export function MemoriesBlock() {
     const content = draft.trim();
     if (!content) return;
     void capture(async () => {
-      await createNote({ content, title: content.slice(0, 48), type: "memory", libraryId: library?.id });
+      await createNote({ content, title: content.slice(0, 48), type: "memory", libraryId: target?.id });
       setDraft("");
     }, t.app.saved);
   }
@@ -88,12 +89,12 @@ export function MemoriesBlock() {
     }
     const caption = draft.trim();
     void capture(async () => {
-      await createNote({ content: caption, title: caption.slice(0, 48) || file.name, type: "memory", libraryId: library?.id, file });
+      await createNote({ content: caption, title: caption.slice(0, 48) || file.name, type: "memory", libraryId: target?.id, file });
       setDraft("");
     }, p.photoSaved);
   }
 
-  const voiceHref = library ? `/thoughts/new?type=voice&library=${library.id}` : "/thoughts/new?type=voice";
+  const voiceHref = target ? `/thoughts/new?type=voice&library=${target.id}` : "/thoughts/new?type=voice";
 
   return (
     <section className="panel grid min-w-0 gap-5 p-4 sm:p-5" aria-labelledby="memories-block" data-testid="memories-block">

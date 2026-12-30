@@ -32,19 +32,20 @@ http
       if (req.method === "POST" && req.url === "/v1/audio/transcriptions") {
         calls += 1;
         const raw = Buffer.concat(chunks).toString("latin1");
-        const match = raw.match(/name="language"\r\n\r\n([a-z]+)/);
+        const match = raw.match(/name="languages\[\]"\r\n\r\n([a-z]+)/);
         lastLanguage = match ? match[1] : null;
         if (mode === "fail") return json(res, 500, { error: "stub failure" });
         if (mode === "empty") return json(res, 200, { text: "" });
         if (mode === "limited") return json(res, 429, { error: "stub limit" });
-        const language = { en: "english", ru: "russian", uz: "uzbek" }[lastLanguage ?? "en"];
-        return setTimeout(() => json(res, 200, { text: "Meeting notes for the launch plan", language, duration: 2 }), 300);
+        if (raw.includes('name="language"')) return json(res, 400, { error: "use languages" });
+        const languages = [{ code: lastLanguage ?? "en" }];
+        return setTimeout(() => json(res, 200, { text: "Meeting notes for the launch plan", languages }), 300);
       }
       if (req.method === "POST" && req.url?.startsWith("/telegram/bot")) {
         const method = req.url.split("/").pop();
         const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
         if (method === "getMe") return json(res, 200, { ok: true, result: { username: "leo_e2e_bot" } });
-        if (method === "sendMessage") telegramMessages.push(body);
+        if (method === "sendMessage" || method === "editMessageText") telegramMessages.push(body);
         return json(res, 200, { ok: true, result: true });
       }
       if (req.url === "/telegram/messages") return json(res, 200, telegramMessages);

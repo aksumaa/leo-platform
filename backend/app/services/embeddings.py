@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import get_settings
 from app.core.providers import EMBEDDING_MODELS, GEMINI_NATIVE_URL, provider_for_url
+from app.services.metering import record_embedding
 
 DIM = 1536
 TOKEN_RE = re.compile(r"[A-Za-zА-Яа-яЁё0-9']+")
@@ -40,7 +41,9 @@ def provider_embed(text: str) -> list[float]:
             timeout=30,
         )
         response.raise_for_status()
-        vector = response.json()["embedding"]["values"]
+        payload = response.json()
+        record_embedding(model, payload, text)
+        vector = payload["embedding"]["values"]
     else:
         response = httpx.post(
             f"{settings.ai_base_url.rstrip('/')}/embeddings",
@@ -49,7 +52,9 @@ def provider_embed(text: str) -> list[float]:
             timeout=30,
         )
         response.raise_for_status()
-        vector = response.json()["data"][0]["embedding"]
+        payload = response.json()
+        record_embedding(settings.embedding_model, payload, text)
+        vector = payload["data"][0]["embedding"]
     if len(vector) != DIM:
         raise RuntimeError("Embedding dimension does not match the database")
     return vector

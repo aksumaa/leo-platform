@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageHint } from "@/components/coins/usage";
 import { motion, useReducedMotion } from "framer-motion";
 import { AudioLines, Loader2, Mic, Pause, Play, RotateCcw, Square, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -376,6 +377,8 @@ export function VoiceToText({ active = true, initialLibraryId }: { active?: bool
         }}
       />
 
+      <UsageHint feature="transcription" />
+
       {failure ? (
         <div
           role="alert"
@@ -397,7 +400,7 @@ export function VoiceToText({ active = true, initialLibraryId }: { active?: bool
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               {failure.retry === "upload" ? v.chooseAnother : t.app.retry}
             </Button>
-            {failure.kind === "storageFailed" ? (
+            {failure.kind === "storageFailed" || failure.kind === "storageLimit" ? (
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -595,7 +598,7 @@ export function VoiceToText({ active = true, initialLibraryId }: { active?: bool
                     </p>
                   )
                 ) : null}
-                <div className="flex flex-wrap gap-2">
+                <div className="mobile-save-bar flex flex-wrap gap-2">
                   <Button onClick={() => void save()} disabled={phase !== "idle" || !text.trim()}>
                     {phase === "saving" ? v.saving : v.save}
                   </Button>

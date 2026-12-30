@@ -6,7 +6,31 @@ const localeMap: Record<Locale, string> = {
   uz: "uz-UZ",
 };
 
+// Chrome ships without Uzbek date data, so Uzbek dates are built by hand.
+const UZ_MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+const UZ_WEEKDAYS = ["yakshanba", "dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba"];
+
+function uzRelative(amount: number, unit: string): string {
+  return amount >= 0 ? `${amount} ${unit} oldin` : `${-amount} ${unit}dan keyin`;
+}
+
+export function formatLongDate(date: Date, locale: Locale): string {
+  if (locale === "uz") return `${date.getDate()}-${UZ_MONTHS[date.getMonth()]}, ${UZ_WEEKDAYS[date.getDay()]}`;
+  return new Intl.DateTimeFormat(localeMap[locale], { weekday: "long", month: "long", day: "numeric" }).format(date);
+}
+
+export function formatDateTime(value: string, locale: Locale): string {
+  const date = new Date(value);
+  if (locale !== "uz") return date.toLocaleString(localeMap[locale]);
+  const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return `${formatDate(value, locale)}, ${time}`;
+}
+
 export function formatDate(value: string, locale: Locale): string {
+  if (locale === "uz") {
+    const date = new Date(value);
+    return `${date.getDate()}-${UZ_MONTHS[date.getMonth()]}, ${date.getFullYear()}`;
+  }
   return new Intl.DateTimeFormat(localeMap[locale], {
     month: "short",
     day: "numeric",
@@ -17,6 +41,16 @@ export function formatDate(value: string, locale: Locale): string {
 export function formatRelative(value: string, locale: Locale): string {
   const delta = Date.now() - new Date(value).getTime();
   const minutes = Math.round(delta / 60000);
+  if (locale === "uz") {
+    if (minutes === 0) return "hozirgina";
+    if (Math.abs(minutes) < 60) return uzRelative(minutes, "daqiqa");
+    const hours = Math.round(minutes / 60);
+    if (Math.abs(hours) < 24) return uzRelative(hours, "soat");
+    const days = Math.round(hours / 24);
+    if (days === 1) return "kecha";
+    if (days === -1) return "ertaga";
+    return uzRelative(days, "kun");
+  }
   const formatter = new Intl.RelativeTimeFormat(localeMap[locale], {
     numeric: "auto",
   });

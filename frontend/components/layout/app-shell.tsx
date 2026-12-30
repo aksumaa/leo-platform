@@ -1,5 +1,6 @@
 "use client";
 
+import { isTelegramMiniApp } from "@/lib/telegram";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -7,6 +8,7 @@ import {
   Bell,
   BookOpen,
   Clock3,
+  Coins,
   Compass,
   GraduationCap,
   Heart,
@@ -26,12 +28,16 @@ import {
   X,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { MobileTabBar, ShelfChips } from "@/components/layout/mobile-shelves";
+import { useDrawer } from "@/components/layout/mobile-drawer";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
-import { clearReturnPath, rememberReturnPath } from "@/lib/sharing";
+import { clearReturnPath, forgetMiniAppPath, rememberReturnPath } from "@/lib/sharing";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState, Notice } from "@/components/ui/empty-state";
-import { greetingForHour } from "@/lib/format";
+import { formatLongDate, greetingForHour } from "@/lib/format";
+import type { Locale } from "@/lib/types";
+import { coinsText } from "@/locales/coins";
 
 const icons = {
   dashboard: Home,
@@ -42,6 +48,7 @@ const icons = {
   books: NotebookPen,
   learning: GraduationCap,
   assistant: MessageSquare,
+  coins: Coins,
   search: Search,
   connections: Share2,
   favorites: Sparkles,
@@ -49,7 +56,7 @@ const icons = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, createNote, error, reloadWorkspace, sessionError, retrySession, workspaceLoading } =
+  const { ready, user, t, locale, notes, libraries, books, logout, theme, setTheme, setLocale, createNote, error, reloadWorkspace, sessionError, retrySession, workspaceLoading } =
     useApp();
   const pathname = usePathname();
   const router = useRouter();
@@ -62,11 +69,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [captureShelf, setCaptureShelf] = useState("");
   const [captureType, setCaptureType] = useState<"thought" | "idea" | "note" | "memory">("thought");
   const [saving, setSaving] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  useDrawer(open, () => setOpen(false));
 
   useEffect(() => {
     if (!ready || sessionError) return;
@@ -115,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/books", key: "books", label: t.nav.books },
     { href: "/learning", key: "learning", label: t.nav.learningSpace },
     { href: "/assistant", key: "assistant", label: t.nav.assistant },
+    { href: "/coins", key: "coins", label: coinsText[locale].nav },
   ] as const;
   const extraItems = [
     { href: "/search", key: "search", label: t.nav.search },
@@ -135,8 +145,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     setSaving(true);
     setStatus(null);
     try {
-      await createNote({ content: draft.trim(), type: captureType, title: draft.trim().slice(0, 48) });
+      await createNote({ content: draft.trim(), type: captureType, title: draft.trim().slice(0, 48), libraryId: captureShelf || undefined });
       setDraft("");
+      setCaptureShelf("");
       setCaptureOpen(false);
       setStatus(t.app.saved);
     } catch (err) {
@@ -153,15 +164,65 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`min-h-screen lg:grid ${collapsed ? "lg:grid-cols-[88px_1fr]" : "lg:grid-cols-[260px_1fr]"}`}>
+      {open ? <div className="fixed inset-0 z-30 bg-[#12081f]/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col overflow-y-auto border-r border-line bg-surface/90 p-4 backdrop-blur-xl transition lg:static ${collapsed ? "lg:w-[88px]" : "lg:w-auto"} ${open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        id="app-menu"
+        data-mobile-drawer={open ? "" : undefined}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest("a[href]")) setOpen(false);
+        }}
+        className={`mobile-drawer fixed inset-y-0 left-0 z-30 flex w-72 flex-col overflow-y-auto border-r border-line bg-surface/90 p-4 backdrop-blur-xl transition max-lg:max-w-[88vw] max-lg:bg-surface lg:static ${collapsed ? "lg:w-[88px]" : "lg:w-auto"} ${open ? "translate-x-0" : "-translate-x-full max-lg:invisible lg:translate-x-0"}`}
       >
         <div className="mb-6 flex items-center justify-between gap-2">
           <Logo href="/dashboard" compact={collapsed} />
-          <button className="lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
-            <X size={18} />
+          <button type="button" data-close="" className="grid size-11 place-items-center rounded-full lg:hidden" onClick={() => setOpen(false)} aria-label={t.landing.closeMenu}>
+            <X size={20} />
           </button>
         </div>
+        {open ? (
+        <div className="mb-4 grid gap-3 border-b border-line pb-4 lg:hidden">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-3.5 left-3 text-muted" size={16} />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && query.trim()) {
+                  router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+                  setQuery("");
+                  setOpen(false);
+                }
+              }}
+              placeholder={t.app.search}
+              className="min-h-11 w-full rounded-full border border-line bg-bg py-2 pr-3 pl-9 text-sm text-ink outline-none"
+            />
+            {query ? (
+              <div className="mt-2 grid rounded-2xl border border-line bg-bg p-1">
+                {results.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-muted">{t.app.searchEmpty}</p>
+                ) : (
+                  results.map((item) => (
+                    <Link key={item.href} href={item.href} className="block rounded-xl px-3 py-2.5 text-sm hover:bg-accent-soft" onClick={() => setQuery("")}>
+                      {item.label}
+                    </Link>
+                  ))
+                )}
+                <Link href={`/search?q=${encodeURIComponent(query)}`} className="block rounded-xl px-3 py-2.5 text-sm text-accent" onClick={() => setQuery("")}>
+                  {t.nav.search}
+                </Link>
+              </div>
+            ) : null}
+          </div>
+          <Button
+            onClick={() => {
+              setOpen(false);
+              setCaptureOpen(true);
+            }}
+          >
+            {t.app.quickCapture}
+          </Button>
+        </div>
+        ) : null}
         <nav className="grid gap-1">
           {mainItems.map((item) => {
             const Icon = icons[item.key];
@@ -199,6 +260,32 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </div>
         <div className="mt-auto grid gap-2 pt-6">
+          {open ? (
+          <div className="grid gap-2 lg:hidden">
+            <button
+              type="button"
+              className="flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm text-muted hover:bg-accent-soft"
+              aria-expanded={noticeOpen}
+              onClick={() => setNoticeOpen((value) => !value)}
+            >
+              <Bell size={16} />
+              {t.app.notifications}
+            </button>
+            {noticeOpen ? <Notice>{t.app.notificationsEmpty}</Notice> : null}
+            <label className="flex min-h-11 items-center justify-between gap-3 px-3 text-sm text-muted">
+              {t.app.language}
+              <select
+                className="min-h-11 rounded-full border border-line bg-surface px-3 text-ink"
+                value={locale}
+                onChange={(event) => setLocale(event.target.value as Locale)}
+              >
+                <option value="en">EN</option>
+                <option value="ru">RU</option>
+                <option value="uz">UZ</option>
+              </select>
+            </label>
+          </div>
+          ) : null}
           <Link href="/settings" className="flex items-center gap-3 rounded-2xl px-3 py-2 text-sm text-muted hover:bg-accent-soft">
             <Settings size={16} />
             {collapsed ? <span className="lg:hidden">{t.nav.settings}</span> : t.nav.settings}
@@ -226,7 +313,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             className="rounded-2xl px-3 py-2 text-left text-sm text-muted hover:bg-accent-soft"
             onClick={() => {
-              void logout().then(() => router.push("/"));
+              forgetMiniAppPath();
+              void logout().then(() => router.push(isTelegramMiniApp() ? "/login" : "/"));
             }}
           >
             {collapsed ? <span className="lg:hidden">{t.nav.logout}</span> : t.nav.logout}
@@ -235,20 +323,26 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur-xl">
-          <div className="grid min-w-0 gap-3">
+        <header className="mobile-header sticky top-0 z-20 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur-xl max-lg:py-2 max-lg:[--header-pad:0.5rem]">
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <Logo href="/dashboard" />
+            <button
+              type="button"
+              className="grid size-11 place-items-center rounded-full"
+              onClick={() => setOpen(true)}
+              aria-expanded={open}
+              aria-controls="app-menu"
+              aria-label={t.landing.openMenu}
+            >
+              <Menu size={22} />
+            </button>
+          </div>
+          <div className="grid min-w-0 gap-3 max-lg:hidden">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-              <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
-                <Menu size={18} />
-              </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{greetingForHour(new Date().getHours(), locale)}, {user.name.split(" ")[0]}</p>
                 <p className="truncate text-xs text-muted">
-                  {new Intl.DateTimeFormat(locale === "ru" ? "ru-RU" : locale === "uz" ? "uz-UZ" : "en-US", {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                  }).format(new Date())}
+                  {formatLongDate(new Date(), locale)}
                 </p>
               </div>
               <div className="relative hidden min-w-0 flex-[1.4] md:block">
@@ -287,13 +381,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="hidden sm:block">
                 <Button onClick={() => setCaptureOpen(true)}>{t.app.quickCapture}</Button>
               </div>
-              <button
-                type="button"
-                className="rounded-full bg-accent px-3 py-2 text-xs font-medium text-white sm:hidden"
-                onClick={() => setCaptureOpen(true)}
-              >
-                {t.app.quickCapture}
-              </button>
               <div className="relative">
                 <button
                   type="button"
@@ -323,12 +410,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link href="/settings" className="block rounded-xl px-3 py-2 text-sm hover:bg-accent-soft" onClick={() => setProfileOpen(false)}>
                       {t.app.profile}
                     </Link>
+                    <Link href="/coins" className="block rounded-xl px-3 py-2 text-sm hover:bg-accent-soft" onClick={() => setProfileOpen(false)}>
+                      {coinsText[locale].nav}
+                    </Link>
                     <button
                       type="button"
                       className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-accent-soft"
                       onClick={() => {
                         setProfileOpen(false);
-                        void logout().then(() => router.push("/"));
+                        forgetMiniAppPath();
+              void logout().then(() => router.push(isTelegramMiniApp() ? "/login" : "/"));
                       }}
                     >
                       {t.nav.logout}
@@ -337,43 +428,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ) : null}
               </div>
             </div>
-            <div className="relative md:hidden">
-              <Search className="pointer-events-none absolute left-3 top-2.5 text-muted" size={16} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && query.trim()) router.push(`/search?q=${encodeURIComponent(query.trim())}`);
-                }}
-                placeholder={t.app.search}
-                className="w-full rounded-full border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none"
-              />
-              {query ? (
-                <div className="absolute z-10 mt-2 w-full rounded-2xl border border-line bg-surface p-2 shadow-[var(--shadow)]">
-                  {results.length === 0 ? (
-                    <p className="px-3 py-2 text-sm text-muted">{t.app.searchEmpty}</p>
-                  ) : (
-                    results.map((item) => (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className="block rounded-xl px-3 py-2 text-sm hover:bg-accent-soft"
-                        onClick={() => setQuery("")}
-                      >
-                        {item.label}
-                      </Link>
-                    ))
-                  )}
-                  <Link href={`/search?q=${encodeURIComponent(query)}`} className="block rounded-xl px-3 py-2 text-sm text-accent" onClick={() => setQuery("")}>
-                    {t.nav.search}
-                  </Link>
-                </div>
-              ) : null}
-            </div>
           </div>
           {status ? <p className="mt-2 text-sm text-muted">{status}</p> : null}
         </header>
-        <main className="px-4 py-6 md:px-8">
+        <main className="app-main px-4 py-6 max-md:py-4 md:px-8">
           {error ? (
             <div className="mb-4 grid gap-3">
               <Notice>{error}</Notice>
@@ -386,12 +444,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
+      <MobileTabBar onCapture={() => setCaptureOpen(true)} />
+
       {captureOpen ? (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_30%,transparent)] px-4">
-          <div className="panel w-full max-w-lg p-5">
+        <div className="mobile-sheet-overlay fixed inset-0 z-40 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_30%,transparent)] px-4">
+          <div role="dialog" aria-modal="true" aria-label={t.app.quickCapture} className="mobile-sheet panel w-full max-w-lg p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium">{t.app.quickCapture}</h2>
-              <button type="button" onClick={() => setCaptureOpen(false)} aria-label={t.app.cancel}>
+              <button type="button" data-close="" onClick={() => setCaptureOpen(false)} aria-label={t.app.cancel} className="max-md:grid max-md:place-items-center">
                 <X size={16} />
               </button>
             </div>
@@ -415,13 +475,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {t.voice.open}
               </Link>
             </div>
+            <ShelfChips capture value={captureShelf} onChange={setCaptureShelf} />
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={t.app.capturePlaceholder}
               className="mt-4 min-h-32 w-full rounded-2xl border border-line bg-bg px-4 py-3 outline-none"
             />
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mobile-sheet-actions mt-4 flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setCaptureOpen(false)}>{t.app.cancel}</Button>
               <Button disabled={saving} onClick={() => void saveCapture()}>{saving ? t.app.saving : t.app.capture}</Button>
             </div>

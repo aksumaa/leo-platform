@@ -49,7 +49,7 @@ export function SecondBrain() {
           <h2 className="display text-2xl leading-tight text-navy sm:text-4xl md:text-5xl">{t.landing.secondBrainTitle}</h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted sm:mt-4 sm:text-lg sm:leading-8">{t.landing.secondBrainBody}</p>
           {still ? (
-            <ul className="mt-6 grid grid-cols-2 gap-3">
+            <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {cards.map((card) => (
                 <li key={card.key} className="rounded-2xl border border-line bg-surface p-3">
                   <CardFace icon={card.icon} meta={labels[card.key][0]} title={labels[card.key][1]} />

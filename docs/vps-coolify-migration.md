@@ -66,19 +66,17 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `AI_PROVIDER` | No | `openai-compatible` (or `anthropic`, `groq`, `xai`) |
 | `AI_API_KEY` | Yes (for AI) | Provider API key |
 | `AI_BASE_URL` | No | `https://api.openai.com/v1` |
-| `AI_MODEL` | No | `gpt-4.1` (or `gpt-4o-mini`) |
+| `AI_MODEL` | No | `gpt-6-luna` (replaces `gpt-4.1` and `gpt-4o-mini`, shut down 2027-01-14) |
 | `EMBEDDING_PROVIDER` | No | `auto` |
 | `EMBEDDING_MODEL` | No | `text-embedding-3-small` |
 | `TRANSCRIPTION_PROVIDER` | No | `openai-compatible` |
 | `TRANSCRIPTION_API_KEY` | No | Separate key if different from `AI_API_KEY` |
 | `TRANSCRIPTION_BASE_URL` | No | Optional override |
-| `TRANSCRIPTION_MODEL` | No | `whisper-1` |
+| `TRANSCRIPTION_MODEL` | No | `gpt-transcribe` (replaces `whisper-1`, shut down 2027-02-26) |
 | `TRANSCRIPTION_TIMEOUT_SECONDS` | No | `90` |
 | `TRANSCRIPTION_MAX_BYTES` | No | `26214400` |
 | `TRANSCRIPTION_RATE_LIMIT` | No | `20` |
 | `TRANSCRIPTION_RATE_WINDOW_SECONDS` | No | `3600` |
-| `ASSISTANT_DAILY_LIMIT` | No | `50` |
-| `TRANSCRIPTION_DAILY_LIMIT` | No | `30` |
 
 ### Telegram Bot
 | Variable | Required | Value / Notes |
@@ -88,7 +86,14 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `TELEGRAM_BOT_USERNAME` | No | `leo_personall_bot` |
 | `REGISTER_TELEGRAM_ON_MIGRATE` | No | `true` |
 
-### SMTP (Optional, for future password reset)
+### Admin panel (Optional)
+| Variable | Required | Value / Notes |
+| --- | --- | --- |
+| `ADMIN_EMAIL` | Yes (for admin) | Sign-in email for the single admin |
+| `ADMIN_PASSWORD` | Yes (for admin) | Unique password, at least 16 characters |
+| `ADMIN_TOTP_SECRET` | Yes (for admin) | Base32 TOTP secret; setup steps in `README.md` |
+
+### SMTP (Optional, for password reset)
 | Variable | Required | Value / Notes |
 | --- | --- | --- |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | No | Leave empty if not configured yet |
