@@ -20,7 +20,7 @@ def fresh_limits(db):
     db.commit()
 
 
-def _user(client, db):
+def _user(client):
     email = f"limit-{uuid.uuid4().hex[:8]}@example.com"
     body = client.post("/api/auth/register", json={"email": email, "password": "password123", "full_name": "Ada"})
     assert body.status_code == 201
