@@ -49,7 +49,10 @@ test("Personal memories shows the timeline and quick capture", async ({ page }) 
   expect(memories?.visibility).toBe("private");
 
   await block.getByLabel("Text").fill("First day at the lake");
-  await block.getByRole("button", { name: "Save memory" }).click();
+  const save = block.getByRole("button", { name: "Save memory" });
+  // Keep the button clear of the fixed bottom navigation.
+  await save.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await save.click();
   await expect(block.getByTestId("memory-timeline")).toContainText("First day at the lake");
   await block.getByTestId("memory-photo").setInputFiles({ name: "lake.png", mimeType: "image/png", buffer: PNG });
   await expect(block.getByText("Photo saved to your memories.")).toBeVisible();
