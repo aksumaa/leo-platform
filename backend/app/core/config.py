@@ -81,14 +81,14 @@ class Settings(BaseSettings):
     ai_provider: str = "openai-compatible"
     ai_api_key: str = ""
     ai_base_url: str = "https://api.openai.com/v1"
-    ai_model: str = "gpt-4o-mini"
+    ai_model: str = "gpt-6-luna"
     embedding_model: str = "text-embedding-3-small"
     embedding_provider: str = "auto"
 
     transcription_provider: str = "openai-compatible"
     transcription_api_key: str = ""
     transcription_base_url: str = ""
-    transcription_model: str = "whisper-1"
+    transcription_model: str = "gpt-transcribe"
     transcription_timeout_seconds: float = 90
     transcription_max_bytes: int = 26_214_400
     transcription_rate_limit: int = 20

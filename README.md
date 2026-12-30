@@ -66,6 +66,8 @@ Set these project environment variables before the first production deploy:
 
 Leave `NEXT_PUBLIC_API_URL` unset on Vercel. The production frontend calls same-origin `/api` routes. Redis is optional. AI, speech, SMTP, and Google OAuth stay optional and use the same backend variable names as `backend/.env.example`.
 
+OpenAI chat default is `AI_MODEL=gpt-6-luna`. File transcription default is `TRANSCRIPTION_MODEL=gpt-transcribe`. Keep `EMBEDDING_MODEL=text-embedding-3-small`. If production env still sets `gpt-4.1` or `whisper-1`, change those two variables and redeploy before 2027-01-14 and 2027-02-26.
+
 On Vercel, the backend service runs `python -m app.core.migrate` during the deployment build step (see `vercel.json`). API instances do not migrate on startup. Migrations use a direct connection and hold a transaction-scoped lock. A missing or pooled migration URL, or a failed migration, fails the deployment. The database URL and `JWT_SECRET` must be available to the build.
 
 Preview deployments skip migrations so they cannot change a shared production database. To migrate a separate preview database, set `MIGRATE_ON_PREVIEW=true` and a preview `DATABASE_URL_UNPOOLED`.

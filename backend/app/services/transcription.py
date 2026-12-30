@@ -12,7 +12,7 @@ import httpx
 from fastapi import HTTPException, UploadFile
 
 from app.core.config import get_settings
-from app.core.providers import GEMINI_NATIVE_URL, provider_label
+from app.core.providers import DEFAULT_TRANSCRIPTION_MODEL, GEMINI_NATIVE_URL, provider_label
 from app.services.ai import gemini_text, rejection_reason
 
 logger = logging.getLogger("leo.transcription")
@@ -158,6 +158,16 @@ def _supports_verbose(model: str) -> bool:
     return "whisper" in model.lower()
 
 
+def _model_id(model: str) -> str:
+    return model.strip().lower().rsplit("/", 1)[-1]
+
+
+def _uses_languages_hint(model: str) -> bool:
+    """gpt-transcribe takes languages and rejects the singular language field."""
+    name = _model_id(model)
+    return name == "gpt-transcribe" or name.startswith("gpt-transcribe-")
+
+
 def _send(url: str, budget: float, **kwargs) -> httpx.Response:
     try:
         return httpx.post(url, timeout=httpx.Timeout(budget, connect=min(10, budget)), **kwargs)
@@ -169,7 +179,7 @@ def _send(url: str, budget: float, **kwargs) -> httpx.Response:
         raise TranscriptionError(502, "provider_unavailable", "The transcription provider could not be reached") from None
 
 
-def _post(audio: AudioUpload, fields: dict[str, str], budget: float) -> httpx.Response:
+def _post(audio: AudioUpload, fields: dict[str, str | list[str]], budget: float) -> httpx.Response:
     settings = get_settings()
     return _send(
         f"{settings.transcription_url}/audio/transcriptions",
@@ -257,7 +267,10 @@ def _post_vercel(audio: AudioUpload, model: str, language: str | None, budget: f
     settings = get_settings()
     body: dict = {"audio": _base64(audio), "mediaType": audio.content_type}
     if language and model.startswith("openai/"):
-        body["providerOptions"] = {"openai": {"language": language}}
+        if _uses_languages_hint(model):
+            body["providerOptions"] = {"openai": {"languages": [language]}}
+        else:
+            body["providerOptions"] = {"openai": {"language": language}}
     response = _send(
         "https://ai-gateway.vercel.sh/v4/ai/transcription-model",
         budget,
@@ -287,13 +300,19 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
     if not settings.transcription_configured:
         raise TranscriptionError(503, "not_configured", "Speech-to-text is not configured on this server")
 
-    model = settings.transcription_model.strip() or "whisper-1"
+    model = settings.transcription_model.strip() or DEFAULT_TRANSCRIPTION_MODEL
     native = NATIVE_TRANSCRIBERS.get(provider_label(settings.transcription_url))
     if native:
         return _parse(native(audio, model, language, max(1.0, settings.transcription_timeout_seconds)), language)
-    fields = {"model": model, "response_format": "verbose_json" if _supports_verbose(model) else "json"}
+    fields: dict[str, str | list[str]] = {
+        "model": model,
+        "response_format": "verbose_json" if _supports_verbose(model) else "json",
+    }
     if language:
-        fields["language"] = language
+        if _uses_languages_hint(model):
+            fields["languages[]"] = [language]
+        else:
+            fields["language"] = language
 
     budget = max(1.0, settings.transcription_timeout_seconds)
     started = time.monotonic()

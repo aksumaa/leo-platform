@@ -15,9 +15,9 @@ def make(**values) -> Settings:
 def test_openai_defaults_are_unchanged():
     settings = make(ai_api_key="sk-proj-example")
     assert settings.ai_base_url == "https://api.openai.com/v1"
-    assert settings.ai_model == "gpt-4o-mini"
+    assert settings.ai_model == "gpt-6-luna"
     assert settings.transcription_url == "https://api.openai.com/v1"
-    assert settings.transcription_model == "whisper-1"
+    assert settings.transcription_model == "gpt-transcribe"
 
 
 def test_groq_key_selects_groq_defaults():
@@ -44,7 +44,7 @@ def test_custom_model_is_kept_for_known_provider():
 def test_separate_openai_transcription_key():
     settings = make(ai_api_key="gsk_example", transcription_api_key="sk-proj-example")
     assert settings.transcription_url == "https://api.openai.com/v1"
-    assert settings.transcription_model == "whisper-1"
+    assert settings.transcription_model == "gpt-transcribe"
 
 
 @pytest.fixture
@@ -133,7 +133,8 @@ def test_new_gemini_key_format_uses_native_api(configured, monkeypatch):
 
 def test_model_name_selects_provider():
     assert make(ai_api_key="sk-" + "a" * 32, ai_model="deepseek-chat").ai_base_url == "https://api.deepseek.com/v1"
-    assert make(ai_api_key="vck_example").transcription_model == "openai/whisper-1"
+    assert make(ai_api_key="vck_example").ai_model == "openai/gpt-6-luna"
+    assert make(ai_api_key="vck_example").transcription_model == "openai/gpt-transcribe"
 
 
 def test_embedding_defaults_match_provider():
