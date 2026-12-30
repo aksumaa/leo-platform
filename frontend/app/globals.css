@@ -625,3 +625,41 @@ html[data-telegram="true"] .min-h-screen {
     animation: none;
   }
 }
+
+@media (max-width: 1023px) {
+  body:has(.mobile-tabs) {
+    --tabs-height: calc(4rem + var(--safe-bottom));
+  }
+
+  .mobile-shelf {
+    border-bottom: 4px solid var(--shelf, var(--line));
+  }
+
+  .mobile-tabs {
+    height: var(--tabs-height);
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+
+  body:has(.mobile-tabs) .app-main {
+    padding-bottom: calc(1.5rem + var(--tabs-height));
+  }
+
+  body:has(.mobile-tabs) .mobile-toast {
+    bottom: calc(0.75rem + var(--tabs-height));
+  }
+
+  body:has(input:not([type="checkbox"], [type="radio"], [type="file"]):focus, textarea:focus) .mobile-tabs {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 767px) {
+  body:has(.mobile-tabs) .mobile-save-bar {
+    bottom: max(var(--tabs-height), var(--keyboard-inset, 0px));
+    padding-bottom: 0.5rem;
+  }
+
+  body:has(.mobile-tabs) .mobile-save-button {
+    bottom: calc(0.5rem + max(var(--tabs-height), var(--keyboard-inset, 0px)));
+  }
+}

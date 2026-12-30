@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { MobileTabBar, ShelfChips } from "@/components/layout/mobile-shelves";
 import { useDrawer } from "@/components/layout/mobile-drawer";
 import { useApp } from "@/components/providers/app-provider";
 import { inlineError } from "@/lib/client";
@@ -68,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [captureShelf, setCaptureShelf] = useState("");
   const [captureType, setCaptureType] = useState<"thought" | "idea" | "note" | "memory">("thought");
   const [saving, setSaving] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -143,8 +145,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     setSaving(true);
     setStatus(null);
     try {
-      await createNote({ content: draft.trim(), type: captureType, title: draft.trim().slice(0, 48) });
+      await createNote({ content: draft.trim(), type: captureType, title: draft.trim().slice(0, 48), libraryId: captureShelf || undefined });
       setDraft("");
+      setCaptureShelf("");
       setCaptureOpen(false);
       setStatus(t.app.saved);
     } catch (err) {
@@ -441,6 +444,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
+      <MobileTabBar onCapture={() => setCaptureOpen(true)} />
+
       {captureOpen ? (
         <div className="mobile-sheet-overlay fixed inset-0 z-40 grid place-items-center bg-[color-mix(in_srgb,var(--navy)_30%,transparent)] px-4">
           <div role="dialog" aria-modal="true" aria-label={t.app.quickCapture} className="mobile-sheet panel w-full max-w-lg p-5">
@@ -470,6 +475,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {t.voice.open}
               </Link>
             </div>
+            <ShelfChips capture value={captureShelf} onChange={setCaptureShelf} />
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}

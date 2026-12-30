@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MobileShelves } from "@/components/layout/mobile-shelves";
 import { NoteCard } from "@/components/notes/note-card";
 import { Reveal } from "@/components/motion/reveal";
 import { useApp } from "@/components/providers/app-provider";
@@ -119,6 +120,8 @@ export default function DashboardPage() {
         </Reveal>
       ) : null}
 
+      {visible.has("libraries") ? <MobileShelves /> : null}
+
       <div className={`grid min-w-0 items-start ${compact ? "gap-4" : "gap-6"} ${showMemories && showStudy ? "xl:grid-cols-2" : ""}`}>
         {showMemories ? <MemoriesBlock /> : null}
         {showStudy ? <StudyBlock /> : null}
@@ -176,7 +179,7 @@ export default function DashboardPage() {
           </div>
         ) : null}
         {visible.has("libraries") ? (
-          <div className="grid gap-3">
+          <div className={`grid gap-3 ${recentLibraries.length ? "max-lg:hidden" : ""}`}>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium">{t.app.recentLibraries}</h2>
               <Link href="/libraries" className="text-sm text-accent">{t.app.open}</Link>
