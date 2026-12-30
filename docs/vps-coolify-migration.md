@@ -88,6 +88,13 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `TELEGRAM_BOT_USERNAME` | No | `leo_personall_bot` |
 | `REGISTER_TELEGRAM_ON_MIGRATE` | No | `true` |
 
+### Admin panel (Optional)
+| Variable | Required | Value / Notes |
+| --- | --- | --- |
+| `ADMIN_EMAIL` | Yes (for admin) | Sign-in email for the single admin |
+| `ADMIN_PASSWORD` | Yes (for admin) | Unique password, at least 16 characters |
+| `ADMIN_TOTP_SECRET` | Yes (for admin) | Base32 TOTP secret; setup steps in `README.md` |
+
 ### SMTP (Optional, for future password reset)
 | Variable | Required | Value / Notes |
 | --- | --- | --- |

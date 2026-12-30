@@ -1,3 +1,4 @@
+import { adminEn } from "./admin";
 import { purposeEn } from "./purpose";
 import { sharingEn } from "./sharing";
 export const en = {
@@ -558,6 +559,7 @@ export const en = {
     failed: "Telegram could not be connected. Try again.",
   },
   purpose: purposeEn,
+  admin: adminEn,
   sharing: sharingEn,
   types: {
     note: "Notes",

@@ -14,6 +14,7 @@ from fastapi import HTTPException, UploadFile
 from app.core.config import get_settings
 from app.core.providers import DEFAULT_TRANSCRIPTION_MODEL, GEMINI_NATIVE_URL, provider_label
 from app.services.ai import gemini_text, rejection_reason
+from app.services.metering import record_transcription
 
 logger = logging.getLogger("leo.transcription")
 
@@ -303,7 +304,7 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
     model = settings.transcription_model.strip() or DEFAULT_TRANSCRIPTION_MODEL
     native = NATIVE_TRANSCRIBERS.get(provider_label(settings.transcription_url))
     if native:
-        return _parse(native(audio, model, language, max(1.0, settings.transcription_timeout_seconds)), language)
+        return _parse(native(audio, model, language, max(1.0, settings.transcription_timeout_seconds)), language, model, audio)
     fields: dict[str, str | list[str]] = {
         "model": model,
         "response_format": "verbose_json" if _supports_verbose(model) else "json",
@@ -329,10 +330,10 @@ def transcribe(audio: AudioUpload, language: str | None = None) -> Transcript:
         if remaining > 1:
             fields["response_format"] = "json"
             response = _post(audio, fields, remaining)
-    return _parse(response, language)
+    return _parse(response, language, model, audio)
 
 
-def _parse(response: httpx.Response, language: str | None) -> Transcript:
+def _parse(response: httpx.Response, language: str | None, model: str = "", audio: AudioUpload | None = None) -> Transcript:
     status = response.status_code
     if status >= 400:
         settings = get_settings()
@@ -361,6 +362,8 @@ def _parse(response: httpx.Response, language: str | None) -> Transcript:
         raise TranscriptionError(502, "provider_error", "The transcription provider returned an unexpected response")
 
     text = (payload.get("text") or "").strip()
+    if audio is not None:
+        record_transcription(model, payload, audio.content_type, audio.data, text)
     if not text:
         raise TranscriptionError(422, "empty_result", "No speech was found in this audio")
 

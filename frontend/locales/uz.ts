@@ -1,3 +1,4 @@
+import { adminUz } from "./admin";
 import { purposeUz } from "./purpose";
 import { sharingUz } from "./sharing";
 import type { Dictionary } from "./en";
@@ -560,6 +561,7 @@ export const uz: Dictionary = {
     failed: "Telegramni ulab bo‘lmadi. Qayta urinib ko‘ring.",
   },
   purpose: purposeUz,
+  admin: adminUz,
   sharing: sharingUz,
   types: {
     note: "Eslatmalar",

@@ -99,8 +99,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
         const signedIn = acceptAuthTokensRef.current(tokens);
         routerRef.current.replace(signedIn.onboarding_complete ? returnPath() : "/onboarding");
       })
-      .catch(() => {
-        setError(tRef.current.auth.googleFailed);
+      .catch((err) => {
+        setError(err instanceof ApiError && err.status === 403 ? tRef.current.admin.accountBlocked : tRef.current.auth.googleFailed);
       })
       .finally(() => {
         setGoogleBusy(false);
@@ -142,6 +142,8 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setLinkError(err.message.toLowerCase().includes("expired") ? t.auth.googleLinkExpired : t.auth.googleInvalidPassword);
+      } else if (err instanceof ApiError && err.status === 403) {
+        setLinkError(t.admin.accountBlocked);
       } else {
         setLinkError(t.auth.googleFailed);
       }
@@ -196,6 +198,7 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
       else if (result === "exists") setError(t.auth.exists);
       else if (result === "passwordShort") setError(t.auth.passwordShort);
       else if (result === "invalid") setError(t.auth.invalid);
+      else if (result === "blocked") setError(t.admin.accountBlocked);
       else {
         router.push(result.onboarding_complete ? returnPath() : "/onboarding");
       }

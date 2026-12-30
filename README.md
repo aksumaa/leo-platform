@@ -82,6 +82,25 @@ Set `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (letters, digits, `_`, `-`) for pr
 
 Libraries are private by default. Owners can share a library with invited viewers or editors, or make it public so signed-in users can find it on Explore. Every content endpoint checks access through `can_access` in `backend/app/services/permissions.py`. Search and the assistant include the user's own content and libraries they have joined. Reports on public libraries are stored in the `library_reports` table.
 
+## Admin panel
+
+The admin panel lives at `/admin` and stays off until it is configured. The single admin account is separate from normal LEO accounts and signs in with a password and a 6-digit authenticator code.
+
+1. Deploy this code to production. The production deploy applies the migration.
+2. Open `/admin` and click **Generate a 2FA secret**. The secret is created in your browser and is not sent to the server. You can also run `python3 -c "import base64,os;print(base64.b32encode(os.urandom(20)).decode())"`.
+3. Add the secret to an authenticator app (Google Authenticator, 1Password, Authy) as a time-based setup key.
+4. In Vercel, open the project, then **Settings → Environment Variables**, and add these for Production only:
+   - `ADMIN_EMAIL`: the email you will sign in with
+   - `ADMIN_PASSWORD`: a unique password of at least 16 characters
+   - `ADMIN_TOTP_SECRET`: the secret from step 2
+5. Redeploy production, open `/admin`, and sign in.
+
+Sessions last 60 minutes. Five failed sign-ins lock admin sign-in for 15 minutes. Changing any of the three values and redeploying ends existing sessions; remove them to turn the panel off.
+
+The panel shows account details and counts only. It never returns passwords or note content. Pro is a manual label with no payments and no effect on limits. Blocking a user signs them out and stops their access to the site and the Telegram bot; their data is kept. Plan changes, blocks, and admin sign-ins go to the admin log.
+
+Voice minutes, AI cost, and feature activity are recorded from this release onward. AI cost is an estimate from the list prices in `backend/app/services/metering.py`; calls to models without a listed price are counted separately. When the provider reports no audio length, the length is estimated.
+
 ## Tests
 
 ```bash

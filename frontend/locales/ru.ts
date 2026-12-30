@@ -1,3 +1,4 @@
+import { adminRu } from "./admin";
 import { purposeRu } from "./purpose";
 import { sharingRu } from "./sharing";
 import type { Dictionary } from "./en";
@@ -560,6 +561,7 @@ export const ru: Dictionary = {
     failed: "Не удалось подключить Telegram. Попробуйте снова.",
   },
   purpose: purposeRu,
+  admin: adminRu,
   sharing: sharingRu,
   types: {
     note: "Заметки",
