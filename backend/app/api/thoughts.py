@@ -223,7 +223,7 @@ def list_thoughts(
         query = query.join(Thought.tags).filter(Tag.name == tag.strip().lower())
     total = query.count()
     items = (
-        query.order_by(Thought.updated_at.desc())
+        query.order_by(Thought.updated_at.desc(), Thought.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
