@@ -5,7 +5,7 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 ## Phases (current order)
 - [x] 0 Audit (reused earlier audits, filled gaps)
 - [x] 1 Model migration: code in PR #14; production switch pending (user sets env)
-- [ ] 5 Admin panel (chosen by the user to come next)
+- [x] 5 Admin panel (chosen by the user to come next): code in review; user must merge and set ADMIN_* env
 - [ ] Coins (the phase after the admin panel)
 - [ ] 2 Core: login, notes, libraries, files, search, voice, bot to Mini App, saving bugs
 - [ ] 3 Interface: all screen sizes, profile, password change, Telegram reset, delete account
@@ -17,8 +17,8 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 - [x] Backend: migration, admin login with 2FA, usage metering, admin API
 - [x] Frontend: /admin in UZ, RU, EN
 - [x] Setup docs
-- [ ] Browser check and full test suite
-- [ ] Open PR
+- [x] Browser check and full test suite: 142 backend and 46 browser tests pass locally
+- [x] Open PR
 
 ## Audit (main 9e91247)
 | Item | Status | Evidence |
@@ -56,5 +56,5 @@ Updated 2026-12-30. Branch `cursor/admin-panel-a7a8`, stacked on PR #14.
 - `whisper-1` rejects `uz`; OpenAI publishes no `uz` support for `gpt-transcribe`.
 
 ## Next
-Verify the admin panel in the browser and run the full suite.
-Blocked: Real calls to `gpt-6-luna` and `gpt-transcribe` wait for the Vercel env change.
+Wait for OK on the admin panel, then start coins.
+Blocked: Live admin and AI checks wait for merge and the Vercel env changes.
