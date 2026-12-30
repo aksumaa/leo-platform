@@ -1,4 +1,14 @@
-# Architecture docs — Task 0
+# LEO docs
+
+| Document | Purpose |
+|---|---|
+| [PROGRESS.md](./PROGRESS.md) | Current status and next step |
+| [ROADMAP.md](./ROADMAP.md) | Next features, order and dependencies |
+| [OPERATIONS.md](./OPERATIONS.md) | Deploy, rollback, backup, monitoring, common errors |
+| [PLAN.md](./PLAN.md) | Business and product plan |
+| [vps-coolify-migration.md](./vps-coolify-migration.md) | Moving to a VPS |
+
+# Architecture docs — Task 0 (historical)
 
 Working repository name: **LEO**. Product name, logo, and visual identity are not approved yet. `MINDORA` is not an approved name.
 

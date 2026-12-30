@@ -78,6 +78,7 @@ Local file storage is ephemeral there, and request bodies are limited to 4.5 MB.
 
 Set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`, then redeploy. For Gmail use `smtp.gmail.com`, port 587, the Gmail address as username and sender, and a Google app password. Port 465 uses implicit TLS. Reset links point at `APP_PUBLIC_URL`, which defaults to the production domain on Vercel. Without SMTP, `/api/auth/forgot-password` returns 503.
 
+- Sign-in allows 10 failed attempts per email and 50 per IP in 15 minutes. A success or a password reset clears the email count.
 - Reset links are single use, stored hashed in `password_reset_tokens`, and expire after 30 minutes. A reset ends every session.
 - Limits: 3 reset requests per email and 10 per IP each hour, and 300 reset emails per day. Attempts are counted in the `rate_limit_events` table under keyed hashes.
 - Settings lets users change their password, which signs out other devices. Accounts without a password confirm with Google or a one-time code first.
@@ -94,7 +95,7 @@ Inside the Telegram Mini App, linked users sign in through `POST /api/auth/teleg
 
 ## Shared libraries
 
-Libraries are private by default. Owners can share a library with invited viewers or editors, or make it public so signed-in users can find it on Explore. Every content endpoint checks access through `can_access` in `backend/app/services/permissions.py`. Search and the assistant include the user's own content and libraries they have joined. Reports on public libraries are stored in the `library_reports` table.
+Libraries are private by default. Owners can share a library with invited viewers or editors, or make it public so signed-in users can find it on Explore. Every content endpoint checks access through `can_access` in `backend/app/services/permissions.py`. Search and the assistant include the user's own content and libraries they have joined. Reports on public libraries are stored in the `library_reports` table. The admin resolves them in the Reports tab; reporting the same library again reopens the report.
 
 ## Admin panel
 
@@ -129,6 +130,10 @@ Voice minutes, AI cost, and feature activity are recorded from this release onwa
 - An email (ignoring `+tags` and Gmail dots), Google account or Telegram account seen before gets neither the trial nor the signup coins again, even after the first account was deleted. Identities added later are recorded when they are added. A web invite applies only to an account created in the last 24 hours.
 - After deletion only an HMAC-SHA256 of each identity remains, in `reward_claims`. Its key is derived from `JWT_SECRET`, so migrations need the same `JWT_SECRET` as the API. Rotating `JWT_SECRET` makes earlier records unmatchable: identities of deleted or unlinked accounts can then earn the trial and coins once more. Live accounts keep their trial and are recorded again at their next sign-in or token refresh.
 - Users see this at `/coins` and with the bot commands `/coins` and `/invite`. Rules live in `backend/app/services/coins.py` and `backend/app/services/usage.py`.
+
+## Operations
+
+See `docs/OPERATIONS.md` for deploys, rollback, backups, error monitoring and common errors.
 
 ## Tests
 
