@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -49,7 +50,7 @@ class User(TimestampMixin, Base):
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True, nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     avatar: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -467,6 +468,25 @@ class TelegramChat(TimestampMixin, Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     awaiting_question_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    default_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL", name="fk_telegram_chats_default_library_id"), nullable=True
+    )
+    shelf_thought_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("thoughts.id", ondelete="SET NULL", name="fk_telegram_chats_shelf_thought_id"), nullable=True
+    )
+    shelf_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TelegramShelfMove(Base):
+    """The last bot move of a note, kept so it can be undone."""
+
+    __tablename__ = "telegram_shelf_moves"
+
+    thought_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("thoughts.id", ondelete="CASCADE"), primary_key=True)
+    library_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False)
+    previous_library_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("libraries.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class TelegramLinkCode(Base):
@@ -628,4 +648,77 @@ class AdminAuditLog(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     target_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Wallet(Base):
+    """Coin balance and timed Pro access. users.plan = 'pro' stays the open-ended admin grant."""
+
+    __tablename__ = "wallets"
+    __table_args__ = (CheckConstraint("balance >= 0", name="ck_wallets_balance"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    referral_code: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+    pro_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CoinEntry(Base):
+    __tablename__ = "coin_ledger"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_coin_ledger_key"),
+        Index("ix_coin_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class RewardClaim(Base):
+    """HMAC of an email, Google or Telegram identity that used its signup rewards. Survives account deletion."""
+
+    __tablename__ = "reward_claims"
+    __table_args__ = (Index("ix_reward_claims_user_id", "user_id"),)
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    identity_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Referral(Base):
+    __tablename__ = "referrals"
+    __table_args__ = (
+        UniqueConstraint("invitee_id", name="uq_referrals_invitee"),
+        CheckConstraint("status IN ('pending', 'rewarded', 'rejected')", name="ck_referrals_status"),
+        CheckConstraint("inviter_id <> invitee_id", name="ck_referrals_not_self"),
+        Index("ix_referrals_inviter_id", "inviter_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    inviter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    invitee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending", nullable=False)
+    reject_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    active_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    last_active_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PendingReferral(Base):
+    """A bot /start ref_CODE from a Telegram account that has no LEO account yet."""
+
+    __tablename__ = "pending_referrals"
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    inviter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

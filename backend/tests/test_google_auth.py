@@ -187,3 +187,22 @@ def test_google_existing_email_requires_leo_password_before_linking(client, db, 
     # Email login still works after linking.
     email_login = client.post("/api/auth/login", json={"email": email, "password": "LeoPassword123!"})
     assert email_login.status_code == 200
+
+
+def test_passwordless_google_account_cannot_replace_email(client, db, google_idp):
+    state, nonce = _start_oauth(client)
+    claims = google_idp.set_claims(nonce=nonce)
+    client.get(f"/api/auth/google/callback?code=auth-code-123&state={state}", follow_redirects=False)
+    tokens = client.post("/api/auth/google/session").json()
+    assert tokens["user"]["has_password"] is False
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    other = f"other-{uuid.uuid4().hex[:8]}@example.com"
+    for email in (other, claims["email"]):
+        response = client.post("/api/auth/credentials", headers=headers, json={"email": email, "password": "password123"})
+        assert response.status_code == 409
+        assert client.post("/api/auth/login", json={"email": email, "password": "password123"}).status_code == 401
+
+    user = db.get(User, uuid.UUID(tokens["user"]["id"]))
+    assert user.email == claims["email"]
+    assert user.password_hash is None

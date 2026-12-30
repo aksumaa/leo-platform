@@ -1,3 +1,4 @@
+export type { Dictionary } from "./en";
 import type { Locale } from "@/lib/types";
 import { en, type Dictionary } from "./en";
 import { ru } from "./ru";

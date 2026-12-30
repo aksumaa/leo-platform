@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageHint } from "@/components/coins/usage";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -109,6 +110,7 @@ export default function AssistantPage() {
         <div>
           <h1 className="display text-4xl text-navy">{t.app.assistantTitle}</h1>
           <p className="mt-2 text-muted">{configured ? t.app.generated : t.app.assistantUnavailable}</p>
+          {configured ? <UsageHint feature="assistant" /> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           {[t.app.summarize, t.app.connections, t.app.explain, t.app.quiz].map((prompt) => (

@@ -1,3 +1,4 @@
+import { isTelegramMiniApp } from "@/lib/telegram";
 import { ApiError, apiFetch } from "@/lib/client";
 
 export type Visibility = "private" | "unlisted" | "selected" | "public";
@@ -84,15 +85,29 @@ export function visibilityOf(value: string): Visibility {
 
 const RETURN_KEY = "leo.returnTo";
 const RETURN_PATH = /^\/invite\/[A-Za-z0-9_-]+$/;
+// Pages the bot opens inside the Mini App.
+const MINI_APP_PATH = /^\/(settings|coins|thoughts\/[0-9a-f-]{36})$/;
+
+let loggedOut = false;
+
+function canReturn(path: string): boolean {
+  return RETURN_PATH.test(path) || (!loggedOut && MINI_APP_PATH.test(path) && isTelegramMiniApp());
+}
+
+/** After a deliberate logout, the next sign-in starts from the dashboard. */
+export function forgetMiniAppPath(): void {
+  loggedOut = true;
+  if (MINI_APP_PATH.test(window.sessionStorage.getItem(RETURN_KEY) ?? "")) window.sessionStorage.removeItem(RETURN_KEY);
+}
 
 /** Remember a shared link so it reopens after sign-in or onboarding. */
 export function rememberReturnPath(path: string): void {
-  if (RETURN_PATH.test(path)) window.sessionStorage.setItem(RETURN_KEY, path);
+  if (canReturn(path)) window.sessionStorage.setItem(RETURN_KEY, path);
 }
 
 export function returnPath(): string {
   const stored = window.sessionStorage.getItem(RETURN_KEY);
-  return stored && RETURN_PATH.test(stored) ? stored : "/dashboard";
+  return stored && canReturn(stored) ? stored : "/dashboard";
 }
 
 export function clearReturnPath(path: string): void {

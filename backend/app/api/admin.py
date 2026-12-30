@@ -26,8 +26,9 @@ from app.models import (
     UsageEvent,
     User,
     Vocabulary,
+    Wallet,
 )
-from app.services import admin_auth
+from app.services import admin_auth, coins
 from app.services.metering import AI_FEATURES
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -76,6 +77,11 @@ def logout(session: AdminSession = Depends(require_admin), db: Session = Depends
     db.delete(session)
     admin_auth.audit(db, "logout")
     db.commit()
+
+
+def _is_pro():
+    timed = select(Wallet.user_id).where(Wallet.user_id == User.id, Wallet.pro_until > func.now()).exists()
+    return or_(User.plan == "pro", timed)
 
 
 def _usage_columns():
@@ -154,7 +160,7 @@ def overview(db: Session = Depends(get_db)) -> dict:
             func.count(User.id),
             func.count(case((User.created_at >= week, 1))),
             func.count(case((User.last_active_at >= week, 1))),
-            func.count(case((User.plan == "pro", 1))),
+            func.count(case((_is_pro(), 1))),
             func.count(User.blocked_at),
         )
     ).one()
@@ -194,6 +200,7 @@ def _user_rows(db: Session, users: list[User]) -> list[dict]:
             select(Thought.user_id, func.count(Thought.id)).where(Thought.user_id.in_(ids)).group_by(Thought.user_id)
         ).all()
     )
+    wallets = {w.user_id: w for w in db.query(Wallet).filter(Wallet.user_id.in_(ids)).populate_existing()}
     return [
         {
             "id": user.id,
@@ -203,7 +210,8 @@ def _user_rows(db: Session, users: list[User]) -> list[dict]:
             "telegram_linked": user.telegram_id is not None,
             "created_at": user.created_at,
             "last_active_at": user.last_active_at,
-            "plan": user.plan,
+            "plan": "pro" if coins.is_pro(user, wallets.get(user.id)) else "free",
+            "coins": wallets[user.id].balance if user.id in wallets else 0,
             "blocked": user.blocked_at is not None,
             "notes": notes.get(user.id, 0),
             "uploads": uploads.get(user.id, (0, 0))[0],
@@ -228,7 +236,7 @@ def list_users(
         pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         query = query.filter(or_(User.email.ilike(pattern, escape="\\"), User.full_name.ilike(pattern, escape="\\")))
     if show == "pro":
-        query = query.filter(User.plan == "pro")
+        query = query.filter(_is_pro())
     elif show == "blocked":
         query = query.filter(User.blocked_at.is_not(None))
     total = query.count()
@@ -272,9 +280,14 @@ def get_user(user_id: UUID, db: Session = Depends(get_db)) -> dict:
 
 @router.put("/users/{user_id}/plan", dependencies=[Depends(require_admin)])
 def set_plan(user_id: UUID, payload: PlanChange, db: Session = Depends(get_db)) -> dict:
+    coins.ensure_wallet(db, _get_user(db, user_id))
     user = _get_user(db, user_id, lock=True)
-    if user.plan != payload.plan:
+    wallet = db.query(Wallet).filter(Wallet.user_id == user.id).with_for_update().populate_existing().one()
+    current = "pro" if coins.is_pro(user, wallet) else "free"
+    if current != payload.plan:
         user.plan = payload.plan
+        if payload.plan == "free":
+            wallet.pro_until = None
         admin_auth.audit(db, "grant_pro" if payload.plan == "pro" else "remove_pro", user.id)
     db.commit()
     return _detail(db, user)
@@ -300,7 +313,7 @@ def set_block(user_id: UUID, payload: BlockChange, db: Session = Depends(get_db)
 @router.get("/audit", dependencies=[Depends(require_admin)])
 def audit_log(db: Session = Depends(get_db)) -> dict:
     rows = db.execute(
-        select(AdminAuditLog, User.email)
+        select(AdminAuditLog, func.coalesce(User.email, User.full_name))
         .outerjoin(User, User.id == AdminAuditLog.target_user_id)
         .order_by(AdminAuditLog.created_at.desc())
         .limit(100)

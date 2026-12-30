@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { PreferenceControls } from "@/components/layout/preference-controls";
 import { useApp } from "@/components/providers/app-provider";
+import { AddCredentials } from "@/components/settings/add-credentials";
 import { PurposeSetting } from "@/components/settings/purpose-setting";
 import { TelegramConnection } from "@/components/settings/telegram-connection";
 import { inlineError } from "@/lib/client";
@@ -37,7 +38,7 @@ export default function SettingsPage() {
         <Field label={t.auth.fullName}>
           <Input value={name} onChange={(event) => setName(event.target.value)} required />
         </Field>
-        <p className="text-sm text-muted">{user?.email}</p>
+        <p className="text-sm text-muted">{user?.email || t.miniApp.noEmail}</p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {status ? <Notice>{status}</Notice> : null}
         <Button type="submit">{t.app.saveProfile}</Button>
@@ -49,6 +50,7 @@ export default function SettingsPage() {
         <PreferenceControls />
       </div>
       <PurposeSetting />
+      <AddCredentials />
       <TelegramConnection />
       <Notice>{t.app.remotePending}</Notice>
       <div className="panel grid gap-2 p-5 text-sm text-muted">

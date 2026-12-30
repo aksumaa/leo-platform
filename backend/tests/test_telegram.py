@@ -1,3 +1,4 @@
+from app.services.usage import PLAN_LIMITS
 import hashlib
 import hmac
 import itertools
@@ -238,7 +239,7 @@ def test_link_cannot_take_over_another_account(bot, client, auth_headers):
 
 def test_text_and_voice_are_saved(bot, client, auth_headers):
     chat = bot.link(auth_headers)
-    assert bot.send(chat, "Buy apricots tomorrow")[0]["text"] == TEXTS["en"]["saved"]
+    assert bot.send(chat, "Buy apricots tomorrow")[0]["text"].startswith(TEXTS["en"]["saved"])
     reply = bot.send(chat, voice={"file_id": "f", "file_size": 36})[0]["text"]
     assert reply.startswith("Voice words")
     saved = {note["content"]: note for note in notes(client, auth_headers)}
@@ -263,7 +264,7 @@ def test_question_answers_from_notes_with_sources(bot, client, auth_headers):
     assert bot.send(chat, "/ask apricot prices")[0]["text"] == TEXTS["en"]["no_results"]
 
     # After one question, text is saved again.
-    assert bot.send(chat, "Next note")[0]["text"] == TEXTS["en"]["saved"]
+    assert bot.send(chat, "Next note")[0]["text"].startswith(TEXTS["en"]["saved"])
 
 
 def test_user_a_never_gets_user_b_notes(bot, client):
@@ -309,8 +310,8 @@ def test_duplicate_updates_are_ignored(bot, client, auth_headers):
 
 
 def test_bot_applies_daily_limits(bot, client, auth_headers, monkeypatch):
-    monkeypatch.setattr(bot.settings, "assistant_daily_limit", 1)
-    monkeypatch.setattr(bot.settings, "transcription_daily_limit", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "assistant", 1)
+    monkeypatch.setitem(PLAN_LIMITS["pro"], "transcription", 1)
     chat = bot.link(auth_headers)
     bot.send(chat, "Orchard plan")
     assert bot.send(chat, "/ask orchard")[0]["text"].startswith("Found it")

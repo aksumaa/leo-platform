@@ -87,6 +87,10 @@ Set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD` a
 
 Set `BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` (letters, digits, `_`, `-`) for production. The production deploy step registers `/api/telegram/webhook` on `APP_PUBLIC_URL` and the bot commands. Users connect from Settings with a single-use link that expires after 10 minutes. Without these variables the site works normally and the webhook returns 503.
 
+After saving a note, the bot offers up to five recent shelves, a new shelf, and an Open button. A note stays in Inbox until the user picks a shelf. Moving can be undone, and "Always save here" sets a default shelf that `/settings` can clear.
+
+Inside the Telegram Mini App, linked users sign in through `POST /api/auth/telegram`. New users can create an account without an email (`POST /api/telegram/webapp/register`) or sign in to an existing account and link it (`POST /api/telegram/webapp/link`). Accounts without an email add one in Settings (`POST /api/auth/credentials`) before they can disconnect Telegram. The Mini App refreshes notes when it regains focus.
+
 ## Shared libraries
 
 Libraries are private by default. Owners can share a library with invited viewers or editors, or make it public so signed-in users can find it on Explore. Every content endpoint checks access through `can_access` in `backend/app/services/permissions.py`. Search and the assistant include the user's own content and libraries they have joined. Reports on public libraries are stored in the `library_reports` table.
@@ -106,9 +110,24 @@ The admin panel lives at `/admin` and stays off until it is configured. The sing
 
 Sessions last 60 minutes. Five failed sign-ins lock admin sign-in for 15 minutes. Changing any of the three values and redeploying ends existing sessions; remove them to turn the panel off.
 
-The panel shows account details and counts only. It never returns passwords or note content. Pro is a manual label with no payments and no effect on limits. Blocking a user signs them out and stops their access to the site and the Telegram bot; their data is kept. Plan changes, blocks, and admin sign-ins go to the admin log.
+The panel shows account details and counts only. It never returns passwords or note content. Pro granted by an admin has no end date and applies the Pro limits. Removing Pro also ends any trial or coin-bought days. The Coins tab and each user's page show balances, the coin ledger and referrals; a manual adjustment needs a reason, which the user can see. Blocking a user signs them out and stops their access to the site and the Telegram bot; their data is kept. Plan changes, coin adjustments, blocks, and admin sign-ins go to the admin log.
 
 Voice minutes, AI cost, and feature activity are recorded from this release onward. AI cost is an estimate from the list prices in `backend/app/services/metering.py`; calls to models without a listed price are counted separately. When the provider reports no audio length, the length is estimated.
+
+## Coins and Pro limits
+
+| Plan | AI requests per day | Transcriptions per day | Storage |
+| --- | --- | --- | --- |
+| Free | 3 | 3 | 100 MB |
+| Pro | 20 | 30 | 2 GB |
+
+- Limits are enforced on the server across the website, the Mini App and the Telegram bot. AI requests cover the assistant and the book studio. Days and months follow UTC. There are no card payments.
+- Every new person gets a 30-day Pro trial. Accounts that existed before this release get 30 days from the migration. When Pro ends, no data is deleted; uploads pause while storage is over the limit.
+- Signup gives 5 coins once per person. An inviter gets 10 coins after an invited friend is active on 3 different days. Invite links are `/?ref=CODE` and `t.me/<bot>?start=ref_CODE`.
+- 50 coins buy 7 days of Pro, at most twice per calendar month. Every change is kept in the `coin_ledger` table.
+- An email (ignoring `+tags` and Gmail dots), Google account or Telegram account seen before gets neither the trial nor the signup coins again, even after the first account was deleted. Identities added later are recorded when they are added. A web invite applies only to an account created in the last 24 hours.
+- After deletion only an HMAC-SHA256 of each identity remains, in `reward_claims`. Its key is derived from `JWT_SECRET`, so migrations need the same `JWT_SECRET` as the API. Rotating `JWT_SECRET` makes earlier records unmatchable: identities of deleted or unlinked accounts can then earn the trial and coins once more. Live accounts keep their trial and are recorded again at their next sign-in or token refresh.
+- Users see this at `/coins` and with the bot commands `/coins` and `/invite`. Rules live in `backend/app/services/coins.py` and `backend/app/services/usage.py`.
 
 ## Tests
 

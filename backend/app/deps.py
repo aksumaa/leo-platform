@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import access_token_issued_at, decode_access_token
 from app.models import User
+from app.services import coins
 from app.services.metering import bind_user
 
 bearer = HTTPBearer(auto_error=False)
@@ -32,4 +33,5 @@ def get_current_user(
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account blocked")
     bind_user(db, user)
+    coins.sync(db, user)
     return user

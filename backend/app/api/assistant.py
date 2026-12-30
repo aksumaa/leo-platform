@@ -15,7 +15,7 @@ from app.services.ai import complete
 from app.services.embeddings import DIM, uses_provider_embeddings
 from app.services.permissions import OWN, can_access
 from app.services.retrieval import context_block, conversation_out, retrieve
-from app.services.usage import ASSISTANT, release_usage, reserve_usage
+from app.services.usage import ASSISTANT, TRANSCRIPTION, limits_for, release_usage, reserve_usage
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -38,8 +38,9 @@ def _model_name(value: str) -> str:
 
 
 @router.get("/models")
-def assistant_models(user: User = Depends(get_current_user)) -> dict:
+def assistant_models(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Report the resolved provider and model names. Never includes keys."""
+    limits = limits_for(db, user.id)
     settings = get_settings()
     ai_provider = "anthropic" if settings.ai_provider == "anthropic" else provider_label(settings.ai_base_url)
     return {
@@ -51,8 +52,8 @@ def assistant_models(user: User = Depends(get_current_user)) -> dict:
         "embedding_dimensions": DIM,
         "transcription_provider": provider_label(settings.transcription_url) if settings.transcription_configured else None,
         "transcription_model": _model_name(settings.transcription_model) if settings.transcription_configured else None,
-        "assistant_daily_limit": settings.assistant_daily_limit,
-        "transcription_daily_limit": settings.transcription_daily_limit,
+        "assistant_daily_limit": limits[ASSISTANT],
+        "transcription_daily_limit": limits[TRANSCRIPTION],
     }
 
 

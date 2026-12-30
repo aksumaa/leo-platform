@@ -28,13 +28,14 @@ export interface AdminOverview {
 
 export interface AdminUser extends AdminUsage {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string;
   language: string;
   telegram_linked: boolean;
   created_at: string;
   last_active_at: string | null;
   plan: "free" | "pro";
+  coins: number;
   blocked: boolean;
   notes: number;
   uploads: number;

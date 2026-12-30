@@ -14,6 +14,7 @@ from app.services.ai import complete, require_ai
 from app.services.analysis import outline_from_materials, themes_from_texts
 from app.services.export import export_docx, export_pdf
 from app.services.permissions import EXPORT, OWN, access_scope, can_access, require_access
+from app.services.usage import ASSISTANT, metered
 
 router = APIRouter(prefix="/books", tags=["studio"])
 
@@ -55,7 +56,7 @@ def analyze_book(book_id: UUID, db: Session = Depends(get_db), user: User = Depe
         "summary": "Themes were counted from the thoughts and documents attached to this book.",
     }
     if get_settings().ai_configured and materials:
-        result["ai_summary"] = complete(
+        result["ai_summary"] = metered(db, user.id, ASSISTANT, lambda: complete(
             [
                 {
                     "role": "user",
@@ -65,7 +66,7 @@ def analyze_book(book_id: UUID, db: Session = Depends(get_db), user: User = Depe
                     ),
                 }
             ]
-        )
+        ))
         result["origin"] = "materials+ai"
     return result
 
@@ -79,7 +80,7 @@ def build_outline(book_id: UUID, db: Session = Depends(get_db), user: User = Dep
     titles = [book.title, *[item["title"] for item in chapters[:3]]]
     payload = {"origin": "materials", "titles": titles, "chapters": chapters}
     if get_settings().ai_configured and materials:
-        generated = complete(
+        generated = metered(db, user.id, ASSISTANT, lambda: complete(
             [
                 {
                     "role": "user",
@@ -90,7 +91,7 @@ def build_outline(book_id: UUID, db: Session = Depends(get_db), user: User = Dep
                     ),
                 }
             ]
-        )
+        ))
         payload["ai_outline"] = generated
         payload["origin"] = "materials+ai"
     return payload
@@ -109,7 +110,7 @@ def draft_chapter(
     if not materials:
         raise HTTPException(status_code=400, detail="Attach thoughts or documents before drafting")
     chapter_title = payload.instruction.strip() or "Draft chapter"
-    draft = complete(
+    draft = metered(db, user.id, ASSISTANT, lambda: complete(
         [
             {
                 "role": "user",
@@ -121,7 +122,7 @@ def draft_chapter(
             }
         ],
         temperature=0.4,
-    )
+    ))
     return {"origin": "ai", "title": chapter_title, "content": draft}
 
 
@@ -139,7 +140,7 @@ def revise_chapter(
     if chapter is None or chapter.book_id != book_id:
         raise HTTPException(status_code=404, detail="Chapter not found")
     instruction = payload.instruction.strip() or "Improve grammar and clarity without changing the author's voice."
-    revised = complete(
+    revised = metered(db, user.id, ASSISTANT, lambda: complete(
         [
             {
                 "role": "user",
@@ -147,7 +148,7 @@ def revise_chapter(
             }
         ],
         temperature=0.3,
-    )
+    ))
     return {"origin": "ai", "content": revised}
 
 

@@ -77,8 +77,6 @@ Set these in **Coolify → Project → Environment Variables** (never commit rea
 | `TRANSCRIPTION_MAX_BYTES` | No | `26214400` |
 | `TRANSCRIPTION_RATE_LIMIT` | No | `20` |
 | `TRANSCRIPTION_RATE_WINDOW_SECONDS` | No | `3600` |
-| `ASSISTANT_DAILY_LIMIT` | No | `50` |
-| `TRANSCRIPTION_DAILY_LIMIT` | No | `30` |
 
 ### Telegram Bot
 | Variable | Required | Value / Notes |

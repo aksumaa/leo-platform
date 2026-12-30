@@ -25,6 +25,7 @@ from app.schemas import Page, ThoughtCreate, ThoughtOut, ThoughtUpdate
 from app.services.embeddings import embed_text
 from app.services.permissions import DELETE, EDIT, access_scope, can_access
 from app.services.storage import delete_bytes, store_bytes
+from app.services.usage import require_storage
 from app.services.transcription import TranscriptionError, normalize_language, read_audio, safe_filename
 
 logger = logging.getLogger("leo.thoughts")
@@ -111,6 +112,9 @@ def create_voice_thought(
         raise TranscriptionError(422, "invalid_library", "Choose an existing library or a new one")
     if library_id:
         ensure_library_links(db, user, library_id, None)
+
+    if audio:
+        require_storage(db, user.id, len(audio.data))
 
     note_title = (title or "").strip() or body[:48]
     filename = audio.filename if audio else (safe_filename(source_filename, "") or None)
